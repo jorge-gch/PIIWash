@@ -2,6 +2,31 @@
 
 #![forbid(unsafe_code)]
 
-fn main() {
-    println!("piiwash v{}", piiwash_core::version());
+mod cli;
+mod commands;
+mod error;
+mod io_util;
+
+use std::process::ExitCode;
+
+use clap::Parser;
+
+use crate::cli::{Cli, Command};
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+
+    let result = match &cli.command {
+        Command::Wash(args) => commands::wash::run(args, cli.quiet),
+        Command::Rehydrate(args) => commands::rehydrate::run(args, cli.quiet),
+        Command::Inspect(args) => commands::inspect::run(args),
+    };
+
+    match result {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::FAILURE
+        }
+    }
 }

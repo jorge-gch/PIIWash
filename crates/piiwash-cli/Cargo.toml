@@ -15,4 +15,9 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+clap.workspace = true
 piiwash-core.workspace = true
+rpassword.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
