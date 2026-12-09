@@ -5,6 +5,28 @@
 
 #![forbid(unsafe_code)]
 
+pub mod analyzer;
+pub mod crypto;
+pub mod detector;
+pub mod engine;
+pub mod error;
+pub mod formats;
+pub mod resolver;
+pub mod session;
+pub mod types;
+
+pub use analyzer::Analyzer;
+pub use crypto::{KdfParams, decrypt_session, encrypt_session, encrypt_session_with_params};
+pub use detector::Detector;
+pub use engine::{
+    AnonymizeOutput, Engine, IrreversibleStyle, RehydrateReport, TransformMode, apply_detections,
+    apply_irreversible, apply_reversible_with_session, rehydrate,
+};
+pub use error::{PiiWashError, Result};
+pub use formats::{CsvOptions, FormatOptions, FormatOutput, InputFormat, JsonOptions};
+pub use session::{AnonymizationStats, SessionMap};
+pub use types::{Confidence, CustomRule, Detection, DetectorConfig, EntityType, Span};
+
 /// Returns the semantic version of the `piiwash-core` engine.
 #[must_use]
 pub const fn version() -> &'static str {
