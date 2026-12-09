@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import type { PiiWashEngineApi } from '../hooks/usePiiWashEngine';
+import type { LocalNerApi } from '../services/nerClient';
 import type { EngineStatus, WasmDetection } from '../types/piiwash';
 
 function createMockEngine(initialStatus?: Partial<EngineStatus>): PiiWashEngineApi {
@@ -15,6 +16,7 @@ function createMockEngine(initialStatus?: Partial<EngineStatus>): PiiWashEngineA
   return {
     init: vi.fn().mockResolvedValue(status),
     analyze: vi.fn().mockResolvedValue([]),
+    analyzeWithExternal: vi.fn().mockResolvedValue([]),
     applyReviewed: vi.fn().mockResolvedValue({
       text: '',
       stats: { total_replacements: 0, unique_entities: 0, counts_by_type: {} },
@@ -109,10 +111,12 @@ describe('PIIWash Web App', () => {
       expect(screen.getByText(/Detecciones encontradas \(2 activas de 2\)/i)).toBeInTheDocument();
     });
 
-    // Exclude the IP detection via checkbox in the review list.
-    const checkboxes = screen.getAllByRole('checkbox');
-    expect(checkboxes).toHaveLength(2);
-    fireEvent.click(checkboxes[1]);
+    // Exclude the IP detection via checkbox in the review list (skipping the NER opt-in toggle).
+    const reviewCheckboxes = screen
+      .getAllByRole('checkbox')
+      .filter((el) => !el.closest('section[aria-label*="NER"]'));
+    expect(reviewCheckboxes).toHaveLength(2);
+    fireEvent.click(reviewCheckboxes[1]);
 
     expect(screen.getByText(/Detecciones encontradas \(1 activas de 2\)/i)).toBeInTheDocument();
 
@@ -198,5 +202,95 @@ describe('PIIWash Web App', () => {
     expect(screen.getByText(/Tokens desconocidos/i)).toBeInTheDocument();
     expect(screen.getByText('[PERSONA_9]')).toBeInTheDocument();
     expect(screen.getByText('[DOCUMENTO_1]')).toBeInTheDocument();
+  });
+
+  it('merges optional local ONNX NER detections with Rust engine via analyzeWithExternal', async () => {
+    const engine = createMockEngine();
+    const ner: LocalNerApi = {
+      loadFromSelfOrigin: vi.fn().mockResolvedValue({
+        label: 'model_quantized.onnx',
+        source: 'self_origin',
+        vocabSize: 119547,
+        labelCount: 9,
+      }),
+      loadFromLocalFiles: vi.fn(),
+      detect: vi.fn().mockResolvedValue({
+        detections: [
+          {
+            entity_type: 'person',
+            start_utf16: 0,
+            end_utf16: 10,
+            confidence: 'high',
+            detector_id: 'ner.onnx',
+          },
+        ],
+        inferenceMs: 42,
+        windowCount: 1,
+      }),
+      unload: vi.fn().mockResolvedValue(undefined),
+      dispose: vi.fn(),
+    };
+
+    const mergedDetections: WasmDetection[] = [
+      {
+        id: 0,
+        entity_type: 'person',
+        category: 'PERSONA',
+        start_utf8: 0,
+        end_utf8: 11,
+        start_utf16: 0,
+        end_utf16: 10,
+        confidence: 'high',
+        detector_id: 'ner.onnx',
+      },
+      {
+        id: 1,
+        entity_type: 'email',
+        category: 'CORREO',
+        start_utf8: 13,
+        end_utf8: 29,
+        start_utf16: 12,
+        end_utf16: 28,
+        confidence: 'high',
+        detector_id: 'builtin.email',
+      },
+    ];
+    vi.mocked(engine.analyzeWithExternal).mockResolvedValue(mergedDetections);
+
+    render(<App engineClient={engine} nerClient={ner} />);
+    await waitFor(() => expect(engine.init).toHaveBeenCalled());
+
+    // Opt into local NER and load model from /models/ner
+    fireEvent.click(screen.getByLabelText(/Detección neuronal local \(NER ONNX\)/i));
+    fireEvent.click(screen.getByRole('button', { name: /Cargar modelo local \(\/models\/ner\)/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Modelo activo: model_quantized\.onnx/i)).toBeInTheDocument();
+    });
+
+    const input = 'Juan Pérez <juan@example.com>';
+    fireEvent.change(screen.getByLabelText(/Contenido original a anonimizar/i), {
+      target: { value: input },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Analizar y revisar/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Detecciones encontradas \(2 activas de 2\)/i)).toBeInTheDocument();
+    });
+
+    expect(ner.detect).toHaveBeenCalledWith(input, expect.any(Object));
+    expect(engine.analyzeWithExternal).toHaveBeenCalledWith(
+      input,
+      expect.any(Object),
+      [
+        {
+          entity_type: 'person',
+          start_utf16: 0,
+          end_utf16: 10,
+          confidence: 'high',
+          detector_id: 'ner.onnx',
+        },
+      ],
+    );
   });
 });

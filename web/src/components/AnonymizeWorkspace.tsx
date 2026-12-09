@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import type { UseLocalNerResult } from '../hooks/useLocalNer';
 import type { UsePiiWashEngineResult } from '../hooks/usePiiWashEngine';
 import type {
   CustomRule,
@@ -18,10 +19,12 @@ import {
   inferFormatFromFilename,
 } from '../utils/files';
 import { AnnotatedPreview } from './AnnotatedPreview';
+import { LocalNerPanel } from './LocalNerPanel';
 import { PrivacySettingsPanel } from './PrivacySettingsPanel';
 
 interface AnonymizeWorkspaceProps {
   engine: UsePiiWashEngineResult;
+  ner: UseLocalNerResult;
   config: DetectorConfig;
   onChangeConfig: (next: DetectorConfig) => void;
   formatOptions: FormatOptions;
@@ -43,6 +46,7 @@ const FORMAT_TABS: Array<{ id: InputFormat; label: string }> = [
 
 export function AnonymizeWorkspace({
   engine,
+  ner,
   config,
   onChangeConfig,
   formatOptions,
@@ -144,7 +148,13 @@ export function AnonymizeWorkspace({
     }
     setErrorMessage(null);
     try {
-      const found = await engine.analyze(inputText, config);
+      let found: WasmDetection[];
+      if (ner.enabled && ner.lifecycle === 'ready') {
+        const nerRes = await ner.detect(inputText);
+        found = await engine.analyzeWithExternal(inputText, config, nerRes.detections);
+      } else {
+        found = await engine.analyze(inputText, config);
+      }
       setDetections(found);
       setExcludedIds(new Set());
       setLeftView('review');
@@ -177,6 +187,13 @@ export function AnonymizeWorkspace({
       if (format === 'plain' && detections !== null) {
         const approved = detections.filter((d) => !excludedIds.has(d.id));
         const res = await engine.applyReviewed(inputText, approved, currentMode);
+        setResult(res);
+      } else if (format === 'plain' && ner.enabled && ner.lifecycle === 'ready') {
+        const nerRes = await ner.detect(inputText);
+        const merged = await engine.analyzeWithExternal(inputText, config, nerRes.detections);
+        setDetections(merged);
+        setExcludedIds(new Set());
+        const res = await engine.applyReviewed(inputText, merged, currentMode);
         setResult(res);
       } else {
         const res = await engine.processFormat(
@@ -693,6 +710,9 @@ export function AnonymizeWorkspace({
           </p>
         </section>
       </div>
+
+      {/* Optional Local ONNX NER panel */}
+      <LocalNerPanel ner={ner} isPlainText={format === 'plain'} />
 
       {/* Collapsible privacy and format configuration */}
       <PrivacySettingsPanel

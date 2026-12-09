@@ -99,6 +99,18 @@
   color: #312e81;
 }
 
+.entity-ORGANIZACION {
+  background-color: rgba(21, 128, 61, 0.12);
+  border-bottom-color: #15803d;
+  color: #14532d;
+}
+
+.entity-UBICACION {
+  background-color: rgba(3, 105, 161, 0.12);
+  border-bottom-color: #0369a1;
+  color: #0c4a6e;
+}
+
 .entity-CUSTOM {
   background-color: rgba(157, 23, 77, 0.12);
   border-bottom-color: #9d174d;

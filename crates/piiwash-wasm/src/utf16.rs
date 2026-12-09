@@ -38,6 +38,31 @@ impl<'a> Utf16Mapper<'a> {
     }
 }
 
+/// Converts a JavaScript UTF-16 code unit offset into a valid Rust UTF-8 byte offset.
+///
+/// Returns `None` if `utf16_offset` exceeds the UTF-16 length of `text` or lands
+/// inside a UTF-16 surrogate pair (e.g., halfway through a 4-byte emoji).
+pub(crate) fn utf16_to_utf8_offset(text: &str, utf16_offset: usize) -> Option<usize> {
+    let mut current_utf16 = 0usize;
+
+    for (byte_idx, ch) in text.char_indices() {
+        if current_utf16 == utf16_offset {
+            return Some(byte_idx);
+        }
+        current_utf16 += ch.len_utf16();
+        if current_utf16 > utf16_offset {
+            // Target landed in the middle of a surrogate pair.
+            return None;
+        }
+    }
+
+    if current_utf16 == utf16_offset {
+        Some(text.len())
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,5 +89,18 @@ mod tests {
         let utf16_units: Vec<u16> = text.encode_utf16().collect();
         let recovered = String::from_utf16(&utf16_units[u16_start..u16_end]);
         assert_eq!(recovered.ok().as_deref(), Some("ana@example.com"));
+
+        // Verify exact reverse conversion UTF-16 -> UTF-8.
+        assert_eq!(utf16_to_utf8_offset(text, 0), Some(0));
+        assert_eq!(utf16_to_utf8_offset(text, u16_start), Some(email_start));
+        assert_eq!(utf16_to_utf8_offset(text, u16_end), Some(email_end));
+        assert_eq!(
+            utf16_to_utf8_offset(text, text.encode_utf16().count()),
+            Some(text.len())
+        );
+
+        // Mid-surrogate offset inside '🌳' (UTF-16 index 6) and out-of-bounds must return None.
+        assert_eq!(utf16_to_utf8_offset(text, 6), None);
+        assert_eq!(utf16_to_utf8_offset(text, 999), None);
     }
 }

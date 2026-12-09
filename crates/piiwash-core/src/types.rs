@@ -21,8 +21,12 @@ pub enum EntityType {
     CreditCard,
     /// IPv4 or IPv6 network address.
     IpAddress,
-    /// Person name (populated via explicit user rules or future local NER).
+    /// Person name (populated via explicit user rules or local NER).
     Person,
+    /// Organization or company name (populated via local NER or custom rules).
+    Organization,
+    /// Geographic location or address entity (populated via local NER or custom rules).
+    Location,
     /// User-defined category with a custom label.
     Custom(String),
 }
@@ -38,6 +42,8 @@ impl EntityType {
             Self::CreditCard => Cow::Borrowed("TARJETA"),
             Self::IpAddress => Cow::Borrowed("IP"),
             Self::Person => Cow::Borrowed("PERSONA"),
+            Self::Organization => Cow::Borrowed("ORGANIZACION"),
+            Self::Location => Cow::Borrowed("UBICACION"),
             Self::Custom(label) => {
                 let sanitized: String = label
                     .chars()
@@ -64,6 +70,8 @@ impl EntityType {
             Self::CreditCard => 85,
             Self::IpAddress => 80,
             Self::Person => 75,
+            Self::Organization => 74,
+            Self::Location => 73,
             Self::DocumentId => 70,
             Self::Phone => 65,
         }
@@ -326,6 +334,8 @@ mod tests {
         assert_eq!(EntityType::CreditCard.token_prefix(), "TARJETA");
         assert_eq!(EntityType::IpAddress.token_prefix(), "IP");
         assert_eq!(EntityType::Person.token_prefix(), "PERSONA");
+        assert_eq!(EntityType::Organization.token_prefix(), "ORGANIZACION");
+        assert_eq!(EntityType::Location.token_prefix(), "UBICACION");
         assert_eq!(
             EntityType::Custom("cliente-vip 01".to_owned()).token_prefix(),
             "CLIENTEVIP01"

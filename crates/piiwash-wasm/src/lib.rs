@@ -15,7 +15,7 @@ use piiwash_core::{
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use crate::utf16::Utf16Mapper;
+use crate::utf16::{Utf16Mapper, utf16_to_utf8_offset};
 
 /// Detection payload exposed to TypeScript with both UTF-8 and UTF-16 offsets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +37,22 @@ pub struct WasmDetection {
     /// Confidence assigned by the detector.
     pub confidence: Confidence,
     /// Stable detector identifier.
+    pub detector_id: String,
+}
+
+/// Externally produced detection (e.g., from a local ONNX Runtime Web NER worker)
+/// using JavaScript UTF-16 code unit offsets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalWasmDetection {
+    /// Detected entity category (typically `Person`, `Organization`, or `Location`).
+    pub entity_type: EntityType,
+    /// Inclusive UTF-16 code unit offset in the source text.
+    pub start_utf16: usize,
+    /// Exclusive UTF-16 code unit offset in the source text.
+    pub end_utf16: usize,
+    /// Confidence mapped from model score.
+    pub confidence: Confidence,
+    /// Stable identifier of the external detector (e.g. `"ner.onnx"`).
     pub detector_id: String,
 }
 
@@ -120,6 +136,29 @@ impl PiiWashSession {
     pub fn analyze(&self, text: &str, config_js: JsValue) -> Result<JsValue, JsValue> {
         let config = parse_detector_config(config_js)?;
         let detections = analyze_internal(text, &config).map_err(js_err)?;
+        serde_wasm_bindgen::to_value(&detections).map_err(|e| js_err(e.to_string()))
+    }
+
+    /// Analyzes plain text and merges externally produced UTF-16 detections (such as
+    /// local ONNX Runtime Web NER predictions) through the core overlap-resolution pipeline.
+    ///
+    /// # Errors
+    /// Returns a sanitized error string if `config_js`, `external_js`, or any UTF-16 span is invalid.
+    pub fn analyze_with_external(
+        &self,
+        text: &str,
+        config_js: JsValue,
+        external_js: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let config = parse_detector_config(config_js)?;
+        let external: Vec<ExternalWasmDetection> =
+            if external_js.is_undefined() || external_js.is_null() {
+                Vec::new()
+            } else {
+                serde_wasm_bindgen::from_value(external_js)
+                    .map_err(|_| js_err("invalid external detections payload"))?
+            };
+        let detections = analyze_with_external_internal(text, &config, external).map_err(js_err)?;
         serde_wasm_bindgen::to_value(&detections).map_err(|e| js_err(e.to_string()))
     }
 
@@ -291,10 +330,7 @@ impl PiiWashSession {
     }
 }
 
-fn analyze_internal(text: &str, config: &DetectorConfig) -> Result<Vec<WasmDetection>, String> {
-    let engine = Engine::new(config).map_err(|e| e.to_string())?;
-    let detections = engine.analyze(text);
-
+fn map_detections_to_wasm(text: &str, detections: Vec<Detection>) -> Vec<WasmDetection> {
     let mut mapper = Utf16Mapper::new(text);
     let mut out = Vec::with_capacity(detections.len());
 
@@ -315,7 +351,43 @@ fn analyze_internal(text: &str, config: &DetectorConfig) -> Result<Vec<WasmDetec
         });
     }
 
-    Ok(out)
+    out
+}
+
+fn analyze_internal(text: &str, config: &DetectorConfig) -> Result<Vec<WasmDetection>, String> {
+    let engine = Engine::new(config).map_err(|e| e.to_string())?;
+    let detections = engine.analyze(text);
+    Ok(map_detections_to_wasm(text, detections))
+}
+
+fn analyze_with_external_internal(
+    text: &str,
+    config: &DetectorConfig,
+    external: Vec<ExternalWasmDetection>,
+) -> Result<Vec<WasmDetection>, String> {
+    let engine = Engine::new(config).map_err(|e| e.to_string())?;
+    let mut core_external = Vec::with_capacity(external.len());
+
+    for ext in external {
+        let Some(start_utf8) = utf16_to_utf8_offset(text, ext.start_utf16) else {
+            return Err("invalid external detection start UTF-16 offset".to_owned());
+        };
+        let Some(end_utf8) = utf16_to_utf8_offset(text, ext.end_utf16) else {
+            return Err("invalid external detection end UTF-16 offset".to_owned());
+        };
+        let span = Span::new(start_utf8, end_utf8).map_err(|e| e.to_string())?;
+        core_external.push(Detection::new(
+            ext.entity_type,
+            span,
+            ext.confidence,
+            ext.detector_id,
+        ));
+    }
+
+    let merged = engine
+        .analyze_with_external(text, core_external)
+        .map_err(|e| e.to_string())?;
+    Ok(map_detections_to_wasm(text, merged))
 }
 
 fn parse_format(format: &str) -> Result<InputFormat, String> {
@@ -439,5 +511,93 @@ mod tests {
         assert!(!irrev.has_session);
         assert_eq!(irrev.session_entry_count, 0);
         assert!(session.rehydrate_internal(&irrev.text).is_err());
+    }
+
+    #[test]
+    fn analyze_with_external_merges_ner_entities_respects_priority_and_rejects_bad_utf16() {
+        let cfg = DetectorConfig::default();
+        let text = "🌳 María Gómez trabaja en Acme Corp en Bogotá (maria@example.com).";
+
+        let find_utf16 = |needle: &str| -> (usize, usize) {
+            let Some(byte_start) = text.find(needle) else {
+                panic!("needle missing in test string");
+            };
+            let start = text[..byte_start].encode_utf16().count();
+            let end = start + needle.encode_utf16().count();
+            (start, end)
+        };
+
+        let (p_s, p_e) = find_utf16("María Gómez");
+        let (o_s, o_e) = find_utf16("Acme Corp");
+        let (l_s, l_e) = find_utf16("Bogotá");
+        // Deliberately emit an overlapping external Organization over the built-in Email to
+        // verify deterministic precedence (`Email` priority 90 > `Organization` priority 74).
+        let (e_s, e_e) = find_utf16("maria@example.com");
+
+        let external = vec![
+            ExternalWasmDetection {
+                entity_type: EntityType::Person,
+                start_utf16: p_s,
+                end_utf16: p_e,
+                confidence: Confidence::High,
+                detector_id: "ner.onnx".to_owned(),
+            },
+            ExternalWasmDetection {
+                entity_type: EntityType::Organization,
+                start_utf16: o_s,
+                end_utf16: o_e,
+                confidence: Confidence::Medium,
+                detector_id: "ner.onnx".to_owned(),
+            },
+            ExternalWasmDetection {
+                entity_type: EntityType::Location,
+                start_utf16: l_s,
+                end_utf16: l_e,
+                confidence: Confidence::Medium,
+                detector_id: "ner.onnx".to_owned(),
+            },
+            ExternalWasmDetection {
+                entity_type: EntityType::Organization,
+                start_utf16: e_s,
+                end_utf16: e_e,
+                confidence: Confidence::High,
+                detector_id: "ner.onnx".to_owned(),
+            },
+        ];
+
+        let Ok(merged) = analyze_with_external_internal(text, &cfg, external) else {
+            panic!("valid external detections should merge cleanly");
+        };
+
+        let categories: Vec<&str> = merged.iter().map(|d| d.category.as_str()).collect();
+        assert_eq!(
+            categories,
+            vec!["PERSONA", "ORGANIZACION", "UBICACION", "CORREO"]
+        );
+
+        // Apply and rehydrate roundtrip using merged detections.
+        let mut session = PiiWashSession::new();
+        let Ok(washed) = session.apply_reviewed_internal(text, merged, TransformMode::Reversible)
+        else {
+            panic!("apply_reviewed_internal should succeed");
+        };
+        assert_eq!(
+            washed.text,
+            "🌳 [PERSONA_1] trabaja en [ORGANIZACION_1] en [UBICACION_1] ([CORREO_1])."
+        );
+        let Ok(restored) = session.rehydrate_internal(&washed.text) else {
+            panic!("rehydrate should succeed");
+        };
+        assert_eq!(restored.text, text);
+
+        // Mid-surrogate offset inside leading emoji '🌳' (UTF-16 index 1) must error cleanly.
+        let bad = vec![ExternalWasmDetection {
+            entity_type: EntityType::Person,
+            start_utf16: 1,
+            end_utf16: 5,
+            confidence: Confidence::Low,
+            detector_id: "ner.onnx".to_owned(),
+        }];
+        assert!(analyze_with_external_internal(text, &cfg, bad).is_err());
     }
 }

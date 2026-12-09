@@ -1,6 +1,7 @@
 import type {
   DetectorConfig,
   EngineStatus,
+  ExternalDetectionInput,
   FormatOptions,
   InputFormat,
   TransformMode,
@@ -74,6 +75,14 @@ export class PiiWashWorkerClient {
 
   analyze(text: string, config: DetectorConfig): Promise<WasmDetection[]> {
     return this.call<WasmDetection[]>({ type: 'analyze', text, config });
+  }
+
+  analyzeWithExternal(
+    text: string,
+    config: DetectorConfig,
+    external: ExternalDetectionInput[],
+  ): Promise<WasmDetection[]> {
+    return this.call<WasmDetection[]>({ type: 'analyzeWithExternal', text, config, external });
   }
 
   applyReviewed(

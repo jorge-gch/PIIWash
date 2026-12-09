@@ -56,6 +56,10 @@ export function categoryHighlightClass(category: string): string {
       return 'entity-IP';
     case 'PERSONA':
       return 'entity-PERSONA';
+    case 'ORGANIZACION':
+      return 'entity-ORGANIZACION';
+    case 'UBICACION':
+      return 'entity-UBICACION';
     default:
       return 'entity-CUSTOM';
   }

@@ -3,6 +3,7 @@ import { PiiWashWorkerClient } from '../services/piiwashClient';
 import type {
   DetectorConfig,
   EngineStatus,
+  ExternalDetectionInput,
   FormatOptions,
   InputFormat,
   TransformMode,
@@ -14,6 +15,11 @@ import type {
 export interface PiiWashEngineApi {
   init: () => Promise<EngineStatus>;
   analyze: (text: string, config: DetectorConfig) => Promise<WasmDetection[]>;
+  analyzeWithExternal: (
+    text: string,
+    config: DetectorConfig,
+    external: ExternalDetectionInput[],
+  ) => Promise<WasmDetection[]>;
   applyReviewed: (
     text: string,
     approved: WasmDetection[],
@@ -39,6 +45,11 @@ export interface UsePiiWashEngineResult {
   isBusy: boolean;
   initError: string | null;
   analyze: (text: string, config: DetectorConfig) => Promise<WasmDetection[]>;
+  analyzeWithExternal: (
+    text: string,
+    config: DetectorConfig,
+    external: ExternalDetectionInput[],
+  ) => Promise<WasmDetection[]>;
   applyReviewed: (
     text: string,
     approved: WasmDetection[],
@@ -114,6 +125,12 @@ export function usePiiWashEngine(injectedClient?: PiiWashEngineApi): UsePiiWashE
     [runBusy],
   );
 
+  const analyzeWithExternal = useCallback(
+    (text: string, config: DetectorConfig, external: ExternalDetectionInput[]) =>
+      runBusy((c) => c.analyzeWithExternal(text, config, external)),
+    [runBusy],
+  );
+
   const applyReviewed = useCallback(
     async (text: string, approved: WasmDetection[], mode: TransformMode) => {
       const res = await runBusy((c) => c.applyReviewed(text, approved, mode));
@@ -177,6 +194,7 @@ export function usePiiWashEngine(injectedClient?: PiiWashEngineApi): UsePiiWashE
     isBusy,
     initError,
     analyze,
+    analyzeWithExternal,
     applyReviewed,
     processFormat,
     rehydrate,
