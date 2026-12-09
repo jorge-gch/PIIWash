@@ -1,2 +1,186 @@
 # PIIWash
-100% local tool (CLI + WebAssembly web app) to anonymize and rehydrate personal and confidential data in text, CSVs, JSON, and logs before sharing them with third parties or pasting them into cloud AI tools.
+
+A **100% local (zero-server)** privacy tool to detect, pseudonymize, irreversibly redact, and rehydrate personally identifiable information (PII) in plain text, CSV, JSON, and logs before sharing them with third parties or pasting them into cloud AI tools.
+
+Available through two interfaces powered by the exact same Rust core engine:
+
+- **CLI (`piiwash`):** fast native Rust binary for terminal workflows, stdin/stdout pipes, and CI/CD pipelines.
+- **Web (`web/`):** static React + TypeScript application running the engine compiled to **WebAssembly** inside a dedicated **Web Worker**, with zero external servers and a strict Content Security Policy (CSP).
+
+---
+
+## Example
+
+**Input:**
+```text
+El cliente Juan Pérez tiene la cédula 1098765432
+y su correo es juan.perez@example.com.
+```
+
+**Pseudonymized output (safe to share with an LLM):**
+```text
+El cliente [PERSONA_1] tiene la cédula [DOCUMENTO_1]
+y su correo es [CORREO_1].
+```
+
+When you receive the LLM's response referencing those tokens (`[PERSONA_1]`, `[DOCUMENTO_1]`, `[CORREO_1]`), PIIWash restores the original values locally in a single pass using the session map (held in memory or loaded from an encrypted `.piiwash.enc` file).
+
+---
+
+## Key Features
+
+- **Built-in detectors (linear-time Rust `regex` engine, immune to ReDoS):**
+  - Email addresses (preserving `key=` prefixes in structured logs and query strings).
+  - Phone numbers (international E.164 and formatted local numbers).
+  - National identity documents (US SSN, Spanish DNI/NIE with modulo-23 checksum validation, Chilean RUT, Mexican CURP, and context-triggered IDs such as `cédula`, `CC`, `DNI`, `NIT`, `passport`).
+  - Payment cards validated with the **Luhn checksum algorithm** and known IIN/BIN prefixes.
+  - IPv4 and IPv6 addresses validated via `std::net` (filtering out software versions like `v1.2.3.4` and timestamps).
+  - **Custom literal terms** (e.g., client names or project codenames) and **custom regular expressions**.
+- **Four structure-preserving formats:**
+  - Plain text (preserving `\r\n`/`\n` line endings and multibyte Unicode/emojis).
+  - CSV / TSV (preserving headers, rows, columns, quotes, and auto-detecting `,`, `;`, `\t`, or `|`).
+  - JSON (preserving hierarchy, keys, and native `bool`/`number`/`null` types).
+  - Mixed logs (`key=value` and JSONL/NDJSON with safe plain-text fallback on corrupted JSON lines).
+- **Strict separation of privacy modes:**
+  - **Reversible pseudonymization:** consistent, collision-free tokens with single-pass rehydration and explicit reporting of unknown or unused tokens.
+  - **Irreversible redaction:** never generates or retains a session map; emits non-numbered category tags (`[CORREO]`) to prevent co-occurrence linkability, or uniform `[REDACTADO]` markers.
+- **Portable encrypted session maps (`.piiwash.enc`):** authenticated local encryption using **Argon2id + XChaCha20-Poly1305** with AAD header binding. Maps exported by the CLI can be decrypted in the Web App and vice versa.
+- **Human-in-the-loop review before sharing:** interactive UTF-16 highlighting in the Web App (toggle false positives off before applying) and `piiwash inspect` in the CLI (auditing detections without printing raw PII).
+
+---
+
+## Requirements & Building from Source
+
+### Prerequisites
+- **Rust** (stable toolchain with `cargo` and `rustup`)
+- **Node.js** 20+ and `npm` (for the web app)
+- **WASM target & `wasm-pack`** (to compile the WebAssembly package):
+  ```bash
+  rustup target add wasm32-unknown-unknown
+  cargo install wasm-pack --locked
+  ```
+
+### 1. Build the Native CLI
+```bash
+cargo build --release -p piiwash-cli
+# Binary output: ./target/release/piiwash
+```
+
+### 2. Build WebAssembly and Run the Web App
+```bash
+# Compile piiwash-wasm -> web/src/wasm/pkg
+npm --prefix web run build:wasm
+
+# Install frontend dependencies
+npm --prefix web install
+
+# Start local development server
+npm --prefix web run dev
+
+# Or produce the static production bundle (with strict CSP in web/dist/)
+npm --prefix web run build
+npm --prefix web run preview
+```
+
+---
+
+## CLI Quick Start
+
+```bash
+# 1. Inspect a file without modifying it or printing raw PII
+piiwash inspect -i fixtures/sample.txt
+
+# 2. Pseudonymize and export an encrypted session map (.piiwash.enc, 0600 permissions on Unix)
+piiwash wash -i fixtures/sample.txt -o washed.txt --map-out session.piiwash.enc
+
+# 3. Rehydrate an LLM reply using the encrypted session map
+piiwash rehydrate -i llm_reply.txt --map session.piiwash.enc -o restored.txt
+
+# 4. Mask custom literal terms over stdin/stdout
+echo "El cliente Juan Pérez tiene la cédula 1098765432 y su correo es juan@example.com." \
+  | piiwash wash --quiet --term "Juan Pérez"
+
+# 5. Irreversible redaction on a CSV (no session map generated)
+piiwash wash -i fixtures/sample.csv -o washed.csv --irreversible
+```
+
+See the complete command reference, flags, and exit codes in [docs/cli.md](docs/cli.md).
+
+---
+
+## Testing & Cross-Engine Parity (CLI ↔ WASM)
+
+All tests use **100% synthetic data** exclusively ([fixtures/README.md](fixtures/README.md)).
+
+```bash
+# Formatting, strict Clippy lints, and full Rust workspace tests (unit, CLI integration, security, multi-MB perf)
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+# Byte-for-byte CLI <-> WASM parity and bidirectional .piiwash.enc encryption interoperability
+cargo build -p piiwash-cli
+npm --prefix web run build:wasm
+node scripts/verify_cli_wasm_parity.mjs
+
+# Frontend lint, typecheck, unit/security tests, and static production build
+npm --prefix web run lint
+npm --prefix web run typecheck
+npm --prefix web test
+npm --prefix web run build
+```
+
+---
+
+## Security, Privacy & Known Limitations
+
+PIIWash is built around verifiable local-first privacy guarantees:
+
+- Zero backend servers and zero outbound network requests during processing.
+- `#![forbid(unsafe_code)]` in `piiwash-core` and `piiwash-cli`, memory zeroization via `zeroize`, and sanitized error/debug outputs that never print raw PII.
+- Production web bundle protected by a strict CSP (`connect-src 'self'`, `object-src 'none'`, `script-src 'self' 'wasm-unsafe-eval'`) with zero writes to `localStorage`, `sessionStorage`, `IndexedDB`, or cookies.
+
+**Important limitations (manual review is mandatory):**
+- Automated pattern-based detection **cannot guarantee complete anonymization**. Free-form person names without an explicit rule, unstructured postal addresses, or contextual **quasi-identifiers** require human review or custom literal rules (`--term` / quick-add term in the Web UI).
+- In reversible mode, pseudonymized outputs remain personal data under regulations such as GDPR while the `.piiwash.enc` mapping file exists.
+
+Read the complete threat model, cryptographic specification, and memory hygiene boundaries in [docs/security.md](docs/security.md).
+
+---
+
+## Repository Layout
+
+```text
+PIIWash/
+├── crates/
+│   ├── piiwash-core/   # Pure Rust core: detectors, formats, session map, rehydration, AEAD crypto
+│   ├── piiwash-cli/    # Native CLI binary (clap + rpassword) and integration tests
+│   └── piiwash-wasm/   # wasm-bindgen adapter + incremental UTF-8/UTF-16 offset mapper
+├── web/                # React + TypeScript + Vite + Tailwind SPA + WASM Web Worker
+├── fixtures/           # 100% synthetic test fixtures (RFC 2606 / RFC 5737 / RFC 3849)
+├── scripts/            # Automated CLI <-> WASM parity and crypto interop verifier
+├── docs/               # architecture.md, cli.md, security.md
+└── .github/workflows/  # Automated CI and GitHub Releases workflows
+```
+
+---
+
+## Documentation
+
+- [Technical Architecture & Design Decisions (ADRs)](docs/architecture.md)
+- [CLI Command Reference](docs/cli.md)
+- [Security Model, Cryptography & Limitations](docs/security.md)
+
+---
+
+## Roadmap (Post-MVP)
+
+- **v1.1 — Optional Local NER via ONNX Runtime Web:** a secondary Web Worker running a quantized multilingual NER model (INT8) to detect free-form person and organization names offline, wired directly into `Analyzer::analyze_with_external` in `piiwash-core`.
+- **v1.2 — Installable Offline PWA:** Service Worker caching for the static web app and optional local NER model weights.
+- **v1.3 — Browser Extension & Team Rule Packs:** clipboard interception workflow and importable/exportable custom detector rule presets.
+
+---
+
+## License
+
+Licensed under the **MIT License**. See [LICENSE](LICENSE).
