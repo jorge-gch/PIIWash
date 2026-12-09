@@ -1,0 +1,2 @@
+# Encourage small, focused, reviewable functions across the workspace.
+too-many-lines-threshold = 80

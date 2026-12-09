@@ -1,0 +1,35 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+*.pdb
+
+# WebAssembly build artifacts
+/crates/piiwash-wasm/pkg/
+/web/src/wasm/pkg/
+*.wasm
+
+# Node / Frontend (Vite)
+/web/node_modules/
+/web/dist/
+/web/dist-ssr/
+/web/.vite/
+/web/coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# PIIWash local session maps & temporary test outputs (never commit secrets)
+*.piiwash.enc
+*.piiwash.map
+*.piiwash.json
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~

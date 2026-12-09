@@ -1,0 +1,4 @@
+id,nombre,correo,telefono,ip,notas
+1,"Torres, Ana",ana.torres@example.com,+57 300 000 0199,192.0.2.42,"Cliente verificada, CC 1000000123"
+2,"Gómez, Luis",luis.gomez@example.org,+34 600 000 123,198.51.100.7,"Tarjeta de prueba 4111111111111111"
+3,"Pérez, Sofía",ana.torres@example.com,+1-555-010-0199,203.0.113.15,"Sin incidencias"

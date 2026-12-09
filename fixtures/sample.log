@@ -1,0 +1,4 @@
+2026-01-15T10:15:01Z INFO auth user=ana.torres@example.com ip=192.0.2.42 status=200
+2026-01-15T10:15:05Z WARN billing msg="retry charge" card=4111-1111-1111-1111 phone=+573000000199
+{"ts":"2026-01-15T10:15:10Z","level":"info","email":"luis.gomez@example.org","client_ip":"198.51.100.7","doc":"DNI 12345678A"}
+2026-01-15T10:15:12Z ERROR gateway src=2001:db8::42 detail="timeout contacting upstream"

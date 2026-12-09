@@ -1,0 +1,5 @@
+Reporte de soporte (datos sintéticos):
+El cliente Ana Torres (CC 1000000123) reportó un cargo con la tarjeta 4111-1111-1111-1111.
+Su correo registrado es ana.torres@example.com y su teléfono es +57 300 000 0199.
+El acceso se registró desde la dirección IP 192.0.2.42 (respaldo: 2001:db8::42).
+Contacto secundario: ana.torres@example.com.

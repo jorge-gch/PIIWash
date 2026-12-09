@@ -1,0 +1,18 @@
+[package]
+name = "piiwash-cli"
+description = "Local command-line interface for PIIWash"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "piiwash"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+piiwash-core.workspace = true
