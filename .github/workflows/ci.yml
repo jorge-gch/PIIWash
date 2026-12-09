@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-and-wasm:
+    name: Rust, WASM & Cross-Engine Parity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain with wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy with strict warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust workspace tests (unit, CLI integration, security, perf)
+        run: cargo test --workspace
+
+      - name: Install wasm-pack
+        run: cargo install wasm-pack --locked
+
+      - name: Build CLI and WebAssembly package
+        run: |
+          cargo build -p piiwash-cli
+          wasm-pack build crates/piiwash-wasm --target web --out-dir ../../web/src/wasm/pkg
+
+      - name: Verify CLI <-> WASM parity and bidirectional encrypted map interop
+        run: node scripts/verify_cli_wasm_parity.mjs
+
+      - name: Install, lint, typecheck, test, and build Web App
+        run: |
+          npm --prefix web ci
+          npm --prefix web run lint
+          npm --prefix web run typecheck
+          npm --prefix web test
+          npm --prefix web run build
+          grep -q 'Content-Security-Policy' web/dist/index.html
