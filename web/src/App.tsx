@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { AnonymizeWorkspace } from './components/AnonymizeWorkspace';
 import { RehydrateWorkspace } from './components/RehydrateWorkspace';
 import { TopBar, type ActiveTab } from './components/TopBar';
+import { useLocalNer } from './hooks/useLocalNer';
 import { usePiiWashEngine, type PiiWashEngineApi } from './hooks/usePiiWashEngine';
+import type { LocalNerApi } from './services/nerClient';
 import {
   DEFAULT_DETECTOR_CONFIG,
   DEFAULT_FORMAT_OPTIONS,
@@ -12,10 +14,12 @@ import {
 
 interface AppProps {
   engineClient?: PiiWashEngineApi;
+  nerClient?: LocalNerApi;
 }
 
-export function App({ engineClient }: AppProps) {
+export function App({ engineClient, nerClient }: AppProps) {
   const engine = usePiiWashEngine(engineClient);
+  const ner = useLocalNer(nerClient);
   const [activeTab, setActiveTab] = useState<ActiveTab>('anonymize');
   const [config, setConfig] = useState<DetectorConfig>(DEFAULT_DETECTOR_CONFIG);
   const [formatOptions, setFormatOptions] = useState<FormatOptions>(DEFAULT_FORMAT_OPTIONS);
@@ -26,7 +30,7 @@ export function App({ engineClient }: AppProps) {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         status={engine.status}
-        isBusy={engine.isBusy}
+        isBusy={engine.isBusy || ner.lifecycle === 'loading'}
         onClearSession={() => void engine.clearSession()}
       />
 
@@ -45,6 +49,7 @@ export function App({ engineClient }: AppProps) {
         {activeTab === 'anonymize' ? (
           <AnonymizeWorkspace
             engine={engine}
+            ner={ner}
             config={config}
             onChangeConfig={setConfig}
             formatOptions={formatOptions}

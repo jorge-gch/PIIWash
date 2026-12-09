@@ -38,6 +38,8 @@ async function handleRequest(req: WorkerRequest): Promise<unknown> {
     }
     case 'analyze':
       return active.analyze(req.text, req.config) as WasmDetection[];
+    case 'analyzeWithExternal':
+      return active.analyze_with_external(req.text, req.config, req.external) as WasmDetection[];
     case 'applyReviewed':
       return active.apply_reviewed(req.text, req.approved, req.mode) as WasmTransformResult;
     case 'processFormat':

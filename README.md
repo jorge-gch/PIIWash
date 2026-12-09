@@ -36,6 +36,7 @@ When you receive the LLM's response referencing those tokens (`[PERSONA_1]`, `[D
   - Payment cards validated with the **Luhn checksum algorithm** and known IIN/BIN prefixes.
   - IPv4 and IPv6 addresses validated via `std::net` (filtering out software versions like `v1.2.3.4` and timestamps).
   - **Custom literal terms** (e.g., client names or project codenames) and **custom regular expressions**.
+  - **Optional local neural NER (v1.1, Web App):** quantized ONNX Runtime Web (`onnxruntime-web/wasm`) running in a dedicated Web Worker to detect free-form **Person** (`[PERSONA_N]`), **Organization** (`[ORGANIZACION_N]`), and **Location** (`[UBICACION_N]`) entities offline without CDN or remote APIs.
 - **Four structure-preserving formats:**
   - Plain text (preserving `\r\n`/`\n` line endings and multibyte Unicode/emojis).
   - CSV / TSV (preserving headers, rows, columns, quotes, and auto-detecting `,`, `;`, `\t`, or `|`).
@@ -80,6 +81,13 @@ npm --prefix web run dev
 # Or produce the static production bundle (with strict CSP in web/dist/)
 npm --prefix web run build
 npm --prefix web run preview
+```
+
+### 3. Optional: Download a Local Quantized NER Model (v1.1)
+PIIWash never downloads ML weights from remote hosts inside the browser (enforced by `connect-src 'self'`). To enable the optional local ONNX NER detector, either select a local `.onnx` + `vocab.txt` + `config.json` bundle from disk in the UI, or download a quantized multilingual Spanish/English model once into `web/public/models/ner/` with SHA-256 verification:
+
+```bash
+node scripts/fetch_ner_model.mjs
 ```
 
 ---
@@ -173,9 +181,9 @@ PIIWash/
 
 ---
 
-## Roadmap (Post-MVP)
+## Roadmap
 
-- **v1.1 — Optional Local NER via ONNX Runtime Web:** a secondary Web Worker running a quantized multilingual NER model (INT8) to detect free-form person and organization names offline, wired directly into `Analyzer::analyze_with_external` in `piiwash-core`.
+- **v1.1 (Implemented) — Optional Local NER via ONNX Runtime Web:** dedicated Web Worker with cased WordPiece tokenizer, sliding windows (>512 tokens), BIO decoder, local `/ort/` WASM runtime (zero CDN), and `analyze_with_external` fusion into `piiwash-core`.
 - **v1.2 — Installable Offline PWA:** Service Worker caching for the static web app and optional local NER model weights.
 - **v1.3 — Browser Extension & Team Rule Packs:** clipboard interception workflow and importable/exportable custom detector rule presets.
 

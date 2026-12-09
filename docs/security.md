@@ -76,7 +76,8 @@ default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; sty
 PIIWash **does not guarantee complete automatic anonymization**:
 
 - **Potential false negatives:**
-  - Free-form person names, company names, and postal addresses cannot be reliably detected via regex alone; add explicit terms via `--term` (CLI) or the quick-add term input (Web) — an optional local ONNX Runtime Web NER worker is planned for v1.1.
+  - Free-form person names, company names, and postal addresses cannot be reliably detected via regex alone. Use either explicit custom terms (`--term` in CLI / quick-add term in Web) or the **optional local ONNX NER detector (v1.1)** in the Web App.
+  - Neural NER models are probabilistic: they can miss uncommon names, all-caps/unaccented names, or text lacking grammatical context (such as CSV cells or terse logs), and can occasionally false-positive on brand names or common nouns.
   - Bare numeric IDs without an accompanying context keyword (`cédula`, `CC`, `DNI`, `NIT`, etc.) or structured country format are intentionally skipped by default to avoid flooding output with false positives.
   - Unformatted phone numbers lacking country code or separators (e.g., bare 10-digit sequences) may not be flagged.
 - **Potential false positives:**

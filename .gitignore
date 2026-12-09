@@ -6,6 +6,8 @@
 # WebAssembly build artifacts
 /crates/piiwash-wasm/pkg/
 /web/src/wasm/pkg/
+/web/public/ort/
+/web/public/models/
 *.wasm
 
 # Node / Frontend (Vite)

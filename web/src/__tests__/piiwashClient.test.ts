@@ -72,6 +72,23 @@ describe('PiiWashWorkerClient', () => {
     expect(res.text).toBe('correo: [CORREO_1]');
     expect(res.has_session).toBe(true);
 
+    const extPromise = client.analyzeWithExternal(
+      'Juan Pérez en Bogotá',
+      DEFAULT_DETECTOR_CONFIG,
+      [
+        {
+          entity_type: 'person',
+          start_utf16: 0,
+          end_utf16: 10,
+          confidence: 'high',
+          detector_id: 'ner.onnx',
+        },
+      ],
+    );
+    expect(mock.posted[2]?.type).toBe('analyzeWithExternal');
+    mock.emit({ id: 3, ok: true, payload: [] });
+    await expect(extPromise).resolves.toEqual([]);
+
     client.dispose();
     expect(mock.terminated).toBe(true);
   });

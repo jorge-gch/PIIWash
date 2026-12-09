@@ -12,6 +12,7 @@ function createSilentMockEngine(): PiiWashEngineApi {
       sessionEntryCount: 0,
     }),
     analyze: vi.fn().mockResolvedValue([]),
+    analyzeWithExternal: vi.fn().mockResolvedValue([]),
     applyReviewed: vi.fn().mockResolvedValue({
       text: 'Texto [CORREO_1]',
       stats: { total_replacements: 1, unique_entities: 1, counts_by_type: { CORREO: 1 } },

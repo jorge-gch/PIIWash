@@ -9,6 +9,8 @@ export type EntityType =
   | 'credit_card'
   | 'ip_address'
   | 'person'
+  | 'organization'
+  | 'location'
   | { custom: string };
 
 export type CustomRule =
@@ -84,6 +86,14 @@ export interface WasmDetection {
   detector_id: string;
 }
 
+export interface ExternalDetectionInput {
+  entity_type: EntityType;
+  start_utf16: number;
+  end_utf16: number;
+  confidence: Confidence;
+  detector_id: string;
+}
+
 export interface AnonymizationStats {
   total_replacements: number;
   unique_entities: number;
@@ -114,6 +124,12 @@ export interface EngineStatus {
 export type WorkerRequestBody =
   | { type: 'init' }
   | { type: 'analyze'; text: string; config: DetectorConfig }
+  | {
+      type: 'analyzeWithExternal';
+      text: string;
+      config: DetectorConfig;
+      external: ExternalDetectionInput[];
+    }
   | {
       type: 'applyReviewed';
       text: string;
