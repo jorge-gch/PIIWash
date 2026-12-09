@@ -1,16 +1,60 @@
-export function App() {
+import { useState } from 'react';
+import { AnonymizeWorkspace } from './components/AnonymizeWorkspace';
+import { RehydrateWorkspace } from './components/RehydrateWorkspace';
+import { TopBar, type ActiveTab } from './components/TopBar';
+import { usePiiWashEngine, type PiiWashEngineApi } from './hooks/usePiiWashEngine';
+import {
+  DEFAULT_DETECTOR_CONFIG,
+  DEFAULT_FORMAT_OPTIONS,
+  type DetectorConfig,
+  type FormatOptions,
+} from './types/piiwash';
+
+interface AppProps {
+  engineClient?: PiiWashEngineApi;
+}
+
+export function App({ engineClient }: AppProps) {
+  const engine = usePiiWashEngine(engineClient);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('anonymize');
+  const [config, setConfig] = useState<DetectorConfig>(DEFAULT_DETECTOR_CONFIG);
+  const [formatOptions, setFormatOptions] = useState<FormatOptions>(DEFAULT_FORMAT_OPTIONS);
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-6 py-12">
-      <header className="space-y-3">
-        <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-          100% Local · Zero-Server
-        </span>
-        <h1 className="text-3xl font-semibold tracking-tight text-white">PIIWash</h1>
-        <p className="max-w-2xl text-sm text-slate-300">
-          Entorno web inicializado con React, TypeScript, Vite y Tailwind CSS. El motor de
-          anonimización en Rust + WebAssembly se integrará en las siguientes fases.
-        </p>
-      </header>
-    </main>
+    <div className="flex min-h-screen flex-col bg-[#F5F7FA] text-[#132238]">
+      <TopBar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        status={engine.status}
+        isBusy={engine.isBusy}
+        onClearSession={() => void engine.clearSession()}
+      />
+
+      {engine.initError && (
+        <div
+          role="alert"
+          className="border-b border-[#B42318]/30 bg-[#B42318]/10 px-5 py-3 text-xs text-[#7A1811] sm:px-8"
+        >
+          <div className="mx-auto max-w-7xl">
+            <strong>Error al iniciar el motor local:</strong> {engine.initError}
+          </div>
+        </div>
+      )}
+
+      <main className="flex flex-1 flex-col">
+        {activeTab === 'anonymize' ? (
+          <AnonymizeWorkspace
+            engine={engine}
+            config={config}
+            onChangeConfig={setConfig}
+            formatOptions={formatOptions}
+            onChangeFormatOptions={setFormatOptions}
+            onGoToRehydrate={() => setActiveTab('rehydrate')}
+          />
+        ) : (
+          <RehydrateWorkspace engine={engine} />
+        )}
+      </main>
+    </div>
   );
 }

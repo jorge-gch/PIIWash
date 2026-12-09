@@ -1,1 +1,106 @@
 @import "tailwindcss";
+
+:root {
+  --paper-mist: #f5f7fa;
+  --sheet-white: #ffffff;
+  --archive-ink: #132238;
+  --slate-secondary: #52627a;
+  --hairline: #d8e0eb;
+  --cobalt: #1b56b8;
+  --cobalt-hover: #154596;
+  --crimson: #b42318;
+  --crimson-hover: #911b12;
+  --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, 'Cascadia Code', 'SFMono-Regular', Menlo, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--paper-mist);
+    color: var(--archive-ink);
+  }
+
+  code,
+  pre,
+  textarea.doc-surface,
+  .font-doc {
+    font-family: var(--font-mono);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--cobalt);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Archival highlighter marks for entity review */
+.entity-mark {
+  display: inline;
+  padding: 0.05rem 0.25rem;
+  border-radius: 0.2rem;
+  border-bottom-width: 2px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+
+.entity-mark[data-excluded="true"] {
+  background-color: #eef2f6 !important;
+  border-bottom-color: #94a3b8 !important;
+  color: #64748b !important;
+  text-decoration: line-through;
+}
+
+.entity-CORREO {
+  background-color: rgba(27, 86, 184, 0.12);
+  border-bottom-color: #1b56b8;
+  color: #10387a;
+}
+
+.entity-DOCUMENTO {
+  background-color: rgba(180, 83, 9, 0.13);
+  border-bottom-color: #b45309;
+  color: #78350f;
+}
+
+.entity-TARJETA {
+  background-color: rgba(134, 25, 143, 0.12);
+  border-bottom-color: #86198f;
+  color: #581c87;
+}
+
+.entity-TELEFONO {
+  background-color: rgba(15, 118, 110, 0.12);
+  border-bottom-color: #0f766e;
+  color: #115e59;
+}
+
+.entity-IP {
+  background-color: rgba(51, 65, 85, 0.12);
+  border-bottom-color: #334155;
+  color: #1e293b;
+}
+
+.entity-PERSONA {
+  background-color: rgba(67, 56, 202, 0.12);
+  border-bottom-color: #4338ca;
+  color: #312e81;
+}
+
+.entity-CUSTOM {
+  background-color: rgba(157, 23, 77, 0.12);
+  border-bottom-color: #9d174d;
+  color: #831843;
+}
