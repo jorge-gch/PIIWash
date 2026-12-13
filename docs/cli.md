@@ -11,6 +11,7 @@ The native `piiwash` binary performs all PII detection, transformation, rehydrat
 | `piiwash wash` | `anonymize` | Pseudonymize (reversible) or redact (irreversible) plain text, CSV, JSON, or logs. |
 | `piiwash rehydrate` | — | Restore original values using an encrypted `.piiwash.enc` session map. |
 | `piiwash inspect` | — | Audit detections without modifying input or printing raw PII values. |
+| `piiwash rules` | — | Validate or export portable Team Rule Packs (`.piiwash-rules.json`). |
 
 Global flag: `-q` / `--quiet` suppresses non-essential diagnostic summaries on `stderr` (errors are always printed).
 
@@ -27,7 +28,8 @@ Global flag: `-q` / `--quiet` suppresses non-essential diagnostic summaries on `
 - `--json-compact`: emit compact single-line JSON instead of pretty-printed JSON.
 - `--irreversible`: perform irreversible redaction without creating any session map (mutually exclusive with `--map-out`).
 - `--style <category|redacted>`: placeholder style in irreversible mode (`category` emits `[CORREO]` / `[EMAIL]` without numbering; `redacted` emits `[REDACTADO]` / `[REDACTED]`).
-- `--lang <es|en>` *(alias `--token-locale`, default `es`)*: language for generated token prefixes (`[PERSONA_1]`, `[CORREO_1]`, `[DOCUMENTO_1]`, `[REDACTADO]` vs. `[PERSON_1]`, `[EMAIL_1]`, `[DOCUMENT_1]`, `[REDACTED]`).
+- `--lang <es|en>` *(alias `--token-locale`, default `es`)*: language for generated token prefixes (`[PERSONA_1]`, `[CORREO_1]`, `[DOCUMENTO_1]`, `[REDACTADO]` vs. `[PERSON_1]`, `[EMAIL_1]`, `[DOCUMENT_1]`, `[REDACTED]`; overrides any `--rules-file` locale).
+- `--rules-file <FILE>` *(repeatable)*: load one or more validated Team Rule Packs (`.piiwash-rules.json`) applied in order before CLI flag overrides.
 - `-m, --map-out <FILE>`: encrypt and write the reversible session map to `.piiwash.enc` (owner-only `0600` permissions on Unix).
 - `--passphrase-file <FILE>`: read passphrase from a local file for non-interactive scripts/automation.
 - `--disable <LIST>`: disable built-in detectors (comma-separated or repeated: `email`, `phone`, `document-id`, `credit-card`, `ip-address`).
@@ -79,12 +81,34 @@ Scans input without modifying it and **never prints raw PII values**, making it 
 - `-i, --input <FILE>`: input file path (reads from `stdin` if omitted).
 - `--json`: emit a machine-readable JSON audit report (counts, UTF-8 byte spans, confidence, detector IDs).
 - `--fail-on-pii`: exit with status code **`2`** if one or more PII patterns are detected.
-- Supports `--lang`, `--disable`, `--term`, and `--regex`.
+- Supports `--rules-file`, `--lang`, `--disable`, `--term`, and `--regex`.
 
 ### CI / Pre-Commit Example
 ```bash
 # Fails the pipeline if detectable PII patterns are present
 piiwash inspect -i fixtures/sample.log --json --fail-on-pii
+```
+
+---
+
+## 4. `piiwash rules`
+
+Validate or export portable `.piiwash-rules.json` Team Rule Packs (see [docs/rules.md](rules.md) for the complete schema).
+
+### Subcommands
+- `piiwash rules validate [-i <FILE>]`: validates format version (`piiwash-rules-v1`), size/count limits, unknown fields, and linear-time regex compilation (reads from `stdin` if `-i` is omitted).
+- `piiwash rules export [--name <NAME>] [--description <TEXT>] [-o <FILE>]`: exports the effective configuration (combining optional `--rules-file`, `--lang`, `--disable`, `--term`, and `--regex`) into a validated `.piiwash-rules.json` file.
+
+### Examples
+```bash
+# Validate a shared team rule pack in CI
+piiwash rules validate -i fixtures/rule-packs/support-team.piiwash-rules.json
+
+# Export a new team rule pack from CLI flags
+piiwash rules export --name "Support Standard" --lang en --regex TICKET='CASE-\d{6}' -o support.piiwash-rules.json
+
+# Apply the rule pack during pseudonymization
+piiwash wash -i report.txt --rules-file support.piiwash-rules.json -o report_clean.txt
 ```
 
 ---

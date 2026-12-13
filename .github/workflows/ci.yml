@@ -46,14 +46,18 @@ jobs:
           cargo build -p piiwash-cli
           wasm-pack build crates/piiwash-wasm --target web --out-dir ../../web/src/wasm/pkg
 
-      - name: Verify CLI <-> WASM parity and bidirectional encrypted map interop
-        run: node scripts/verify_cli_wasm_parity.mjs
+      - name: Verify CLI <-> WASM parity, rule packs, and bidirectional encrypted map interop
+        run: |
+          ./target/debug/piiwash rules validate -i fixtures/rule-packs/support-team.piiwash-rules.json
+          node scripts/verify_cli_wasm_parity.mjs
 
-      - name: Install, lint, typecheck, test, and build Web App
+      - name: Install, lint, typecheck, test, and build Web App and MV3 Extension
         run: |
           npm --prefix web ci
           npm --prefix web run lint
           npm --prefix web run typecheck
           npm --prefix web test
           npm --prefix web run build
+          npm --prefix web run build:extension
           grep -q 'Content-Security-Policy' web/dist/index.html
+          test -f extension/dist/manifest.json && test -f extension/dist/popup.html

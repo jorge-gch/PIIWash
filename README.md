@@ -2,10 +2,11 @@
 
 A **100% local (zero-server)** privacy tool to detect, pseudonymize, irreversibly redact, and rehydrate personally identifiable information (PII) in plain text, CSV, JSON, and logs before sharing them with third parties or pasting them into cloud AI tools.
 
-Available through two interfaces powered by the exact same Rust core engine:
+Available through three local interfaces powered by the exact same Rust core engine:
 
 - **CLI (`piiwash`):** fast native Rust binary for terminal workflows, stdin/stdout pipes, and CI/CD pipelines.
 - **Web (`web/`):** installable offline **PWA** built with React + TypeScript running the Rust engine compiled to **WebAssembly** inside a dedicated **Web Worker**, with zero external servers, an auditable dual-cache Service Worker, and a strict Content Security Policy (CSP).
+- **Browser Extension (`extension/`):** least-privilege **Manifest V3** popup for Chrome/Edge/Firefox (`"permissions": []`, zero host permissions) running the compiled WASM module locally.
 
 ---
 
@@ -46,8 +47,9 @@ When you receive the LLM's response referencing those tokens (`[PERSONA_1]`, `[D
   - **Reversible pseudonymization:** consistent, collision-free tokens with single-pass rehydration and explicit reporting of unknown or unused tokens.
   - **Irreversible redaction:** never generates or retains a session map; emits non-numbered category tags (`[CORREO]` / `[EMAIL]`) to prevent co-occurrence linkability, or uniform `[REDACTADO]` / `[REDACTED]` markers.
 - **Bilingual Spanish / English (ES / EN) support:**
-  - Live **ES / EN** language switcher in the Web App (auto-detected from `navigator.language`, stored strictly in memory with zero `localStorage` writes) that synchronizes both interface copy and generated token prefixes (`[PERSONA_1]` / `[CORREO_1]` vs. `[PERSON_1]` / `[EMAIL_1]`).
+  - Live **ES / EN** language switcher in the Web App and Browser Extension (auto-detected from `navigator.language`, stored strictly in memory with zero `localStorage` writes) that synchronizes both interface copy and generated token prefixes (`[PERSONA_1]` / `[CORREO_1]` vs. `[PERSON_1]` / `[EMAIL_1]`).
   - CLI `--lang <es|en>` (alias `--token-locale`, default `es`) for matching token prefixes in terminal pipelines.
+- **Team Rule Packs (`.piiwash-rules.json`):** versioned (`piiwash-rules-v1`), ReDoS-safe JSON rule presets validated in `piiwash-core` and shareable across CLI (`--rules-file`, `piiwash rules validate|export`), Web App, and Browser Extension.
 - **Portable encrypted session maps (`.piiwash.enc`):** authenticated local encryption using **Argon2id + XChaCha20-Poly1305** with AAD header binding. Maps exported by the CLI can be decrypted in the Web App and vice versa.
 - **Human-in-the-loop review before sharing:** interactive UTF-16 highlighting in the Web App (toggle false positives off before applying) and `piiwash inspect` in the CLI (auditing detections without printing raw PII).
 
@@ -84,6 +86,9 @@ npm --prefix web run dev
 # Or produce the static production bundle (with strict CSP in web/dist/)
 npm --prefix web run build
 npm --prefix web run preview
+
+# Or build the unpacked Manifest V3 browser extension into extension/dist/
+npm --prefix web run build:extension
 ```
 
 ### 3. Optional: Download a Local Quantized NER Model (v1.1)
@@ -171,10 +176,11 @@ PIIWash/
 │   ├── piiwash-core/   # Pure Rust core: detectors, formats, session map, rehydration, AEAD crypto
 │   ├── piiwash-cli/    # Native CLI binary (clap + rpassword) and integration tests
 │   └── piiwash-wasm/   # wasm-bindgen adapter + incremental UTF-8/UTF-16 offset mapper
-├── web/                # React + TypeScript + Vite + Tailwind SPA + WASM Web Worker
-├── fixtures/           # 100% synthetic test fixtures (RFC 2606 / RFC 5737 / RFC 3849)
-├── scripts/            # Automated CLI <-> WASM parity and crypto interop verifier
-├── docs/               # architecture.md, cli.md, security.md
+├── web/                # React + TypeScript + Vite + Tailwind PWA + WASM Web Worker
+├── extension/          # Manifest V3 browser extension manifest & unpacked dist/ output
+├── fixtures/           # 100% synthetic test fixtures (RFC 2606 / RFC 5737 / RFC 3849) & sample rule packs
+├── scripts/            # Automated CLI <-> WASM parity, crypto interop, and NER model fetch scripts
+├── docs/               # architecture.md, cli.md, security.md, rules.md, extension.md
 └── .github/workflows/  # Automated CI and GitHub Releases workflows
 ```
 
@@ -184,6 +190,8 @@ PIIWash/
 
 - [Technical Architecture & Design Decisions (ADRs)](docs/architecture.md)
 - [CLI Command Reference](docs/cli.md)
+- [Team Rule Packs (`.piiwash-rules.json`)](docs/rules.md)
+- [Browser Extension (Manifest V3)](docs/extension.md)
 - [Security Model, Cryptography & Limitations](docs/security.md)
 
 ---
@@ -192,7 +200,7 @@ PIIWash/
 
 - **v1.1 (Implemented) — Optional Local NER via ONNX Runtime Web:** dedicated Web Worker with cased WordPiece tokenizer, sliding windows (>512 tokens), BIO decoder, local `/ort/` WASM runtime (zero CDN), and `analyze_with_external` fusion into `piiwash-core`.
 - **v1.2 (Implemented) — Installable Offline PWA:** Web App Manifest + PNG/SVG icons, zero-dependency auditable dual-cache Service Worker (`piiwash-app-<hash>` for core shell + WASM; `piiwash-models-v1` on-demand for optional `/ort/*` & `/models/*` with one-click cache clear), offline status indicator, and `manifest-src 'self'` CSP hardening.
-- **v1.3 — Browser Extension & Team Rule Packs:** clipboard interception workflow and importable/exportable custom detector rule presets.
+- **v1.3 (Implemented) — Bilingual ES/EN, Team Rule Packs & MV3 Browser Extension:** ES/EN UI and token prefixes (`--lang es|en`), validated `.piiwash-rules.json` Team Rule Packs interoperable across CLI/Web/Extension, and least-privilege Manifest V3 browser extension (`permissions: []`, zero host permissions).
 
 ---
 
