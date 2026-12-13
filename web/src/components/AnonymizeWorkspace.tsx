@@ -25,6 +25,9 @@ import { PrivacySettingsPanel } from './PrivacySettingsPanel';
 interface AnonymizeWorkspaceProps {
   engine: UsePiiWashEngineResult;
   ner: UseLocalNerResult;
+  cachedModelFiles: number;
+  onRefreshModelCache: () => Promise<void>;
+  onClearModelCache: () => Promise<void>;
   config: DetectorConfig;
   onChangeConfig: (next: DetectorConfig) => void;
   formatOptions: FormatOptions;
@@ -47,6 +50,9 @@ const FORMAT_TABS: Array<{ id: InputFormat; label: string }> = [
 export function AnonymizeWorkspace({
   engine,
   ner,
+  cachedModelFiles,
+  onRefreshModelCache,
+  onClearModelCache,
   config,
   onChangeConfig,
   formatOptions,
@@ -712,7 +718,13 @@ export function AnonymizeWorkspace({
       </div>
 
       {/* Optional Local ONNX NER panel */}
-      <LocalNerPanel ner={ner} isPlainText={format === 'plain'} />
+      <LocalNerPanel
+        ner={ner}
+        isPlainText={format === 'plain'}
+        cachedModelFiles={cachedModelFiles}
+        onRefreshModelCache={onRefreshModelCache}
+        onClearModelCache={onClearModelCache}
+      />
 
       {/* Collapsible privacy and format configuration */}
       <PrivacySettingsPanel

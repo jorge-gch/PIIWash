@@ -4,9 +4,18 @@ import type { UseLocalNerResult } from '../hooks/useLocalNer';
 interface LocalNerPanelProps {
   ner: UseLocalNerResult;
   isPlainText: boolean;
+  cachedModelFiles: number;
+  onRefreshModelCache: () => Promise<void>;
+  onClearModelCache: () => Promise<void>;
 }
 
-export function LocalNerPanel({ ner, isPlainText }: LocalNerPanelProps) {
+export function LocalNerPanel({
+  ner,
+  isPlainText,
+  cachedModelFiles,
+  onRefreshModelCache,
+  onClearModelCache,
+}: LocalNerPanelProps) {
   const localFilesRef = useRef<HTMLInputElement | null>(null);
 
   const isReady = ner.lifecycle === 'ready';
@@ -70,7 +79,11 @@ export function LocalNerPanel({ ner, isPlainText }: LocalNerPanelProps) {
                 <button
                   type="button"
                   disabled={isLoading}
-                  onClick={() => void ner.loadFromSelfOrigin('/models/ner')}
+                  onClick={() =>
+                    void ner.loadFromSelfOrigin('/models/ner').finally(() => {
+                      void onRefreshModelCache();
+                    })
+                  }
                   className="rounded border border-[#132238] bg-[#132238] px-3 py-1.5 text-xs font-medium text-white hover:border-[#1B56B8] hover:bg-[#1B56B8] disabled:opacity-45"
                 >
                   {isReady ? 'Recargar desde /models/ner' : 'Cargar modelo local (/models/ner)'}
@@ -161,12 +174,30 @@ export function LocalNerPanel({ ner, isPlainText }: LocalNerPanelProps) {
               </div>
             )}
 
-            <p className="text-xs text-[#52627A]">
-              Todo se ejecuta localmente mediante <code className="font-doc">onnxruntime-web</code>{' '}
-              con binarios WASM en <code className="font-doc">/ort/</code> (sin CDN). Los modelos
-              NER son probabilísticos: pueden omitir nombres poco frecuentes o marcar marcas/ciudades
-              comunes; revisa siempre las detecciones antes de redactar.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#52627A]">
+              <p>
+                Todo se ejecuta localmente mediante <code className="font-doc">onnxruntime-web</code>{' '}
+                con binarios WASM en <code className="font-doc">/ort/</code> (sin CDN). Los modelos
+                NER son probabilísticos: pueden omitir nombres poco frecuentes o marcar marcas/ciudades
+                comunes; revisa siempre las detecciones antes de redactar.
+              </p>
+
+              {cachedModelFiles > 0 && (
+                <div className="flex shrink-0 items-center gap-2">
+                  <span>
+                    Caché offline de modelos: {cachedModelFiles}{' '}
+                    {cachedModelFiles === 1 ? 'archivo' : 'archivos'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void onClearModelCache()}
+                    className="rounded border border-[#D8E0EB] px-2 py-0.5 text-xs text-[#52627A] hover:border-[#B42318] hover:text-[#B42318]"
+                  >
+                    Borrar caché offline
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

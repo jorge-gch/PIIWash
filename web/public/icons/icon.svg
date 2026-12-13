@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="PIIWash">
+  <rect width="512" height="512" rx="96" fill="#132238" />
+  <rect x="96" y="128" width="320" height="56" rx="12" fill="#FFFFFF" />
+  <rect x="96" y="228" width="208" height="56" rx="12" fill="#6EA0F5" />
+  <rect x="328" y="228" width="88" height="56" rx="12" fill="#FFFFFF" opacity="0.28" />
+  <rect x="96" y="328" width="264" height="44" rx="10" fill="#FFFFFF" opacity="0.88" />
+</svg>

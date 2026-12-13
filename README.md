@@ -5,7 +5,7 @@ A **100% local (zero-server)** privacy tool to detect, pseudonymize, irreversibl
 Available through two interfaces powered by the exact same Rust core engine:
 
 - **CLI (`piiwash`):** fast native Rust binary for terminal workflows, stdin/stdout pipes, and CI/CD pipelines.
-- **Web (`web/`):** static React + TypeScript application running the engine compiled to **WebAssembly** inside a dedicated **Web Worker**, with zero external servers and a strict Content Security Policy (CSP).
+- **Web (`web/`):** installable offline **PWA** built with React + TypeScript running the Rust engine compiled to **WebAssembly** inside a dedicated **Web Worker**, with zero external servers, an auditable dual-cache Service Worker, and a strict Content Security Policy (CSP).
 
 ---
 
@@ -184,7 +184,7 @@ PIIWash/
 ## Roadmap
 
 - **v1.1 (Implemented) — Optional Local NER via ONNX Runtime Web:** dedicated Web Worker with cased WordPiece tokenizer, sliding windows (>512 tokens), BIO decoder, local `/ort/` WASM runtime (zero CDN), and `analyze_with_external` fusion into `piiwash-core`.
-- **v1.2 — Installable Offline PWA:** Service Worker caching for the static web app and optional local NER model weights.
+- **v1.2 (Implemented) — Installable Offline PWA:** Web App Manifest + PNG/SVG icons, zero-dependency auditable dual-cache Service Worker (`piiwash-app-<hash>` for core shell + WASM; `piiwash-models-v1` on-demand for optional `/ort/*` & `/models/*` with one-click cache clear), offline status indicator, and `manifest-src 'self'` CSP hardening.
 - **v1.3 — Browser Extension & Team Rule Packs:** clipboard interception workflow and importable/exportable custom detector rule presets.
 
 ---

@@ -1,0 +1,32 @@
+{
+  "name": "PIIWash — Local Privacy Workbench",
+  "short_name": "PIIWash",
+  "description": "100% local, zero-server tool to pseudonymize, redact, and rehydrate personal data offline using Rust WebAssembly.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#132238",
+  "background_color": "#F5F7FA",
+  "categories": ["security", "utilities", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

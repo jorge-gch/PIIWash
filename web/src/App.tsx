@@ -4,6 +4,7 @@ import { RehydrateWorkspace } from './components/RehydrateWorkspace';
 import { TopBar, type ActiveTab } from './components/TopBar';
 import { useLocalNer } from './hooks/useLocalNer';
 import { usePiiWashEngine, type PiiWashEngineApi } from './hooks/usePiiWashEngine';
+import { usePwaStatus } from './hooks/usePwaStatus';
 import type { LocalNerApi } from './services/nerClient';
 import {
   DEFAULT_DETECTOR_CONFIG,
@@ -20,6 +21,7 @@ interface AppProps {
 export function App({ engineClient, nerClient }: AppProps) {
   const engine = usePiiWashEngine(engineClient);
   const ner = useLocalNer(nerClient);
+  const pwa = usePwaStatus();
   const [activeTab, setActiveTab] = useState<ActiveTab>('anonymize');
   const [config, setConfig] = useState<DetectorConfig>(DEFAULT_DETECTOR_CONFIG);
   const [formatOptions, setFormatOptions] = useState<FormatOptions>(DEFAULT_FORMAT_OPTIONS);
@@ -31,6 +33,7 @@ export function App({ engineClient, nerClient }: AppProps) {
         onSelectTab={setActiveTab}
         status={engine.status}
         isBusy={engine.isBusy || ner.lifecycle === 'loading'}
+        pwa={pwa}
         onClearSession={() => void engine.clearSession()}
       />
 
@@ -50,6 +53,9 @@ export function App({ engineClient, nerClient }: AppProps) {
           <AnonymizeWorkspace
             engine={engine}
             ner={ner}
+            cachedModelFiles={pwa.cachedModelFiles}
+            onRefreshModelCache={pwa.refreshModelCache}
+            onClearModelCache={pwa.clearModelCache}
             config={config}
             onChangeConfig={setConfig}
             formatOptions={formatOptions}

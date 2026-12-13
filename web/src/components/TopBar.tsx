@@ -1,3 +1,4 @@
+import type { UsePwaStatusResult } from '../hooks/usePwaStatus';
 import type { EngineStatus } from '../types/piiwash';
 
 export type ActiveTab = 'anonymize' | 'rehydrate';
@@ -7,6 +8,7 @@ interface TopBarProps {
   onSelectTab: (tab: ActiveTab) => void;
   status: EngineStatus | null;
   isBusy: boolean;
+  pwa: Pick<UsePwaStatusResult, 'isOnline' | 'canInstall' | 'updateAvailable' | 'promptInstall' | 'applyUpdate'>;
   onClearSession: () => void;
 }
 
@@ -15,6 +17,7 @@ export function TopBar({
   onSelectTab,
   status,
   isBusy,
+  pwa,
   onClearSession,
 }: TopBarProps) {
   return (
@@ -79,12 +82,42 @@ export function TopBar({
           </nav>
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          {!pwa.isOnline && (
+            <span
+              role="status"
+              className="rounded border border-[#1B56B8]/30 bg-[#1B56B8]/10 px-2.5 py-1 font-medium text-[#10387A]"
+            >
+              Modo sin conexión activo
+            </span>
+          )}
+
+          {pwa.canInstall && (
+            <button
+              type="button"
+              onClick={() => void pwa.promptInstall()}
+              className="rounded border border-[#132238]/30 bg-white px-2.5 py-1 font-medium text-[#132238] hover:border-[#132238]"
+            >
+              Instalar app
+            </button>
+          )}
+
+          {pwa.updateAvailable && (
+            <button
+              type="button"
+              onClick={pwa.applyUpdate}
+              className="rounded bg-[#1B56B8] px-2.5 py-1 font-medium text-white hover:bg-[#154596]"
+            >
+              Actualizar versión
+            </button>
+          )}
+
           {isBusy && (
-            <span className="text-[#1B56B8] font-medium" role="status">
+            <span className="font-medium text-[#1B56B8]" role="status">
               Procesando localmente...
             </span>
           )}
+
           <div className="flex items-center gap-2 border-l border-[#D8E0EB] pl-3">
             <span className="text-[#52627A]">
               {status?.hasSession

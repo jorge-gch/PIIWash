@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5,6 +6,7 @@ import { defineConfig } from 'vitest/config';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { buildServiceWorkerSource } from './src/pwa/swSource';
 import { PRODUCTION_CSP } from './src/security/csp';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -57,8 +59,56 @@ function copyOrtWasmPlugin(): Plugin {
   };
 }
 
+/**
+ * Emits `dist/sw.js` with a deterministic build hash and exact precache manifest of core
+ * app assets (excluding heavy opt-in ONNX/NER weights, which are cached lazily on demand).
+ */
+function pwaServiceWorkerPlugin(): Plugin {
+  return {
+    name: 'piiwash-pwa-service-worker',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const precache = new Set<string>([
+        '/',
+        '/index.html',
+        '/manifest.webmanifest',
+        '/icons/icon.svg',
+        '/icons/icon-192.png',
+        '/icons/icon-512.png',
+      ]);
+
+      for (const fileName of Object.keys(bundle)) {
+        // Skip optional heavy ORT runtime wasm (15 MB) so initial PWA install stays lightweight (~1.5 MB).
+        if (fileName.includes('ort-wasm-') || fileName === 'sw.js') {
+          continue;
+        }
+        precache.add(`/${fileName.replace(/^\/+/, '')}`);
+      }
+
+      const sorted = Array.from(precache).sort();
+      const versionHash = crypto
+        .createHash('sha256')
+        .update(sorted.join('\n'))
+        .digest('hex')
+        .slice(0, 12);
+
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sw.js',
+        source: buildServiceWorkerSource(versionHash, sorted),
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), copyOrtWasmPlugin(), productionCspPlugin()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    copyOrtWasmPlugin(),
+    productionCspPlugin(),
+    pwaServiceWorkerPlugin(),
+  ],
   optimizeDeps: {
     exclude: ['onnxruntime-web'],
   },

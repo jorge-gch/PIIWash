@@ -52,6 +52,7 @@ describe('Web security and privacy guarantees', () => {
   it('enforces a strict zero-external-origin Content Security Policy for production builds', () => {
     expect(PRODUCTION_CSP).toContain("default-src 'self'");
     expect(PRODUCTION_CSP).toContain("connect-src 'self'");
+    expect(PRODUCTION_CSP).toContain("manifest-src 'self'");
     expect(PRODUCTION_CSP).toContain("worker-src 'self'");
     expect(PRODUCTION_CSP).toContain("style-src 'self'");
     expect(PRODUCTION_CSP).toContain("object-src 'none'");

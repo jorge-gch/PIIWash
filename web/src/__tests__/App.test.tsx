@@ -293,4 +293,30 @@ describe('PIIWash Web App', () => {
       ],
     );
   });
+
+  it('displays offline indicator and PWA install action when browser fires offline/beforeinstallprompt', async () => {
+    const engine = createMockEngine();
+    render(<App engineClient={engine} />);
+    await waitFor(() => expect(engine.init).toHaveBeenCalled());
+
+    // Trigger offline event
+    fireEvent(window, new Event('offline'));
+    expect(screen.getByText(/Modo sin conexión activo/i)).toBeInTheDocument();
+
+    // Trigger deferred install prompt
+    const promptMock = vi.fn().mockResolvedValue(undefined);
+    const installEvent = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: promptMock,
+      userChoice: Promise.resolve({ outcome: 'accepted' as const }),
+    });
+    fireEvent(window, installEvent);
+
+    const installButton = screen.getByRole('button', { name: /Instalar app/i });
+    expect(installButton).toBeInTheDocument();
+    fireEvent.click(installButton);
+
+    await waitFor(() => {
+      expect(promptMock).toHaveBeenCalledTimes(1);
+    });
+  });
 });

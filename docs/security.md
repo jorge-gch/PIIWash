@@ -52,10 +52,13 @@ Encrypted session envelopes are versioned (`piiwash-session-v1`) and fully inter
 Production builds (`web/dist/index.html`) automatically inject the following Content Security Policy:
 
 ```text
-default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'
 ```
 
 - Blocks outbound connections to remote origins (`connect-src 'self'`), third-party scripts/fonts, JavaScript `eval()`, and inline styles (`'unsafe-inline'`).
+- **Offline PWA Service Worker (`dist/sw.js`):**
+  - Strictly caches only same-origin `GET` requests without query strings on an explicit allowlist of static paths (`/`, `/index.html`, `/manifest.webmanifest`, `/assets/*`, `/icons/*` in `piiwash-app-<hash>`, and opt-in `/ort/*`, `/models/*` in `piiwash-models-v1`).
+  - Never caches `POST`, `blob:` URLs, `/sw.js`, cross-origin requests, user documents, or session maps. Users can clear `piiwash-models-v1` directly from the UI at any time.
 - When hosting `web/dist/` on your own static server (Nginx, Caddy, Cloudflare Pages, GitHub Pages), additionally configure these HTTP response headers:
   - `Content-Security-Policy: ...; frame-ancestors 'none'` (or `X-Frame-Options: DENY`)
   - `X-Content-Type-Options: nosniff`
