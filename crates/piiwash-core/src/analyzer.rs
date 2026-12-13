@@ -228,6 +228,7 @@ mod tests {
             credit_card: false,
             ip_address: true,
             custom_rules: Vec::new(),
+            token_locale: crate::types::TokenLocale::Es,
         };
         let Ok(analyzer) = Analyzer::new(&config) else {
             panic!("config should be valid");

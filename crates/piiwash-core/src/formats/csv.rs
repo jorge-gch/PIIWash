@@ -86,7 +86,7 @@ pub fn process(
         .terminator(terminator)
         .from_writer(Vec::new());
 
-    let mut state = TransformState::new(mode, input);
+    let mut state = TransformState::new(mode, input, engine.token_locale());
     let mut stats = AnonymizationStats::default();
 
     if options.has_headers {

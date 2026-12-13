@@ -89,6 +89,31 @@ for (const { file, format } of fixtures) {
   assert.equal(wasmIrrev.has_session, false);
 }
 
+// 1b. English token locale (`--lang en`) parity between CLI and WASM
+{
+  const sampleTxtPath = path.join(repoRoot, 'fixtures/sample.txt');
+  const sampleTxt = fs.readFileSync(sampleTxtPath, 'utf8');
+  const cliEn = runCli(['wash', '--quiet', '--lang', 'en', '-i', sampleTxtPath]);
+  const wasmEnSession = new PiiWashSession();
+  const wasmEn = wasmEnSession.process_format(
+    sampleTxt,
+    'plain',
+    undefined,
+    {
+      email: true,
+      phone: true,
+      document_id: true,
+      credit_card: true,
+      ip_address: true,
+      custom_rules: [],
+      token_locale: 'en',
+    },
+    { mode: 'reversible' },
+  );
+  assert.equal(wasmEn.text, cliEn, 'English token locale output mismatch between CLI and WASM');
+  assert.ok(wasmEn.text.includes('[EMAIL_1]') && wasmEn.text.includes('[CARD_1]'));
+}
+
 // 2. Bidirectional `.piiwash.enc` cryptographic interoperability (CLI <-> WASM)
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'piiwash-parity-'));
 try {

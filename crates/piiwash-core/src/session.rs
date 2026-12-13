@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
 use crate::error::{PiiWashError, Result};
-use crate::types::EntityType;
+use crate::types::{EntityType, TokenLocale};
 
 /// Current schema version of serialized [`SessionMap`] payloads.
 pub const SESSION_SCHEMA_VERSION: u16 = 1;
@@ -84,15 +84,26 @@ impl SessionMap {
     }
 
     /// Returns an existing consistent token for `(entity_type, original)`, or
-    /// allocates the next collision-free token `[PREFIX_N]` that does not already
-    /// exist in the map or literally inside `source_text`.
+    /// allocates the next collision-free token `[PREFIX_N]` (using default Spanish locale)
+    /// that does not already exist in the map or literally inside `source_text`.
     pub fn assign_token(
         &mut self,
         entity_type: &EntityType,
         original: &str,
         source_text: &str,
     ) -> String {
-        let prefix = entity_type.token_prefix().into_owned();
+        self.assign_token_for(entity_type, original, source_text, TokenLocale::Es)
+    }
+
+    /// Locale-aware variant of [`Self::assign_token`].
+    pub fn assign_token_for(
+        &mut self,
+        entity_type: &EntityType,
+        original: &str,
+        source_text: &str,
+        locale: TokenLocale,
+    ) -> String {
+        let prefix = entity_type.token_prefix_for(locale).into_owned();
         let reverse_key = (prefix.clone(), original.to_owned());
 
         if let Some(existing) = self.value_to_token.get(&reverse_key) {
@@ -122,8 +133,9 @@ impl SessionMap {
         entity_type: &EntityType,
         original: &str,
         reserved_tokens: &BTreeSet<String>,
+        locale: TokenLocale,
     ) -> String {
-        let prefix = entity_type.token_prefix().into_owned();
+        let prefix = entity_type.token_prefix_for(locale).into_owned();
         let reverse_key = (prefix.clone(), original.to_owned());
 
         if let Some(existing) = self.value_to_token.get(&reverse_key) {
@@ -216,10 +228,10 @@ pub struct AnonymizationStats {
 }
 
 impl AnonymizationStats {
-    /// Accumulates a single replacement into the statistics tracker.
-    pub(crate) fn record(&mut self, entity_type: &EntityType) {
+    /// Accumulates a single replacement into the statistics tracker using `locale`.
+    pub(crate) fn record(&mut self, entity_type: &EntityType, locale: TokenLocale) {
         self.total_replacements += 1;
-        let key = entity_type.token_prefix().into_owned();
+        let key = entity_type.token_prefix_for(locale).into_owned();
         *self.counts_by_type.entry(key).or_insert(0) += 1;
     }
 
@@ -249,9 +261,11 @@ impl EphemeralUniquenessTracker {
         }
     }
 
-    pub(crate) fn insert(&mut self, entity_type: &EntityType, original: &str) {
-        self.seen
-            .insert((entity_type.token_prefix().into_owned(), original.to_owned()));
+    pub(crate) fn insert(&mut self, entity_type: &EntityType, original: &str, locale: TokenLocale) {
+        self.seen.insert((
+            entity_type.token_prefix_for(locale).into_owned(),
+            original.to_owned(),
+        ));
     }
 
     pub(crate) fn len(&self) -> usize {

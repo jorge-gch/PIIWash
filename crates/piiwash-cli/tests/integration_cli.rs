@@ -216,6 +216,37 @@ fn wash_stdin_supports_custom_terms_and_irreversible_mode() {
         String::from_utf8_lossy(&irrev.stdout),
         "El cliente [REDACTADO] tiene la cédula [REDACTADO] y su correo es [REDACTADO]."
     );
+
+    // English token locale (`--lang en`)
+    let en_rev = run_with_stdin(
+        &["wash", "--quiet", "--lang", "en", "--term", "Juan Pérez"],
+        input,
+    );
+    assert!(en_rev.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&en_rev.stdout),
+        "El cliente [PERSON_1] tiene la cédula [DOCUMENT_1] y su correo es [EMAIL_1]."
+    );
+
+    let en_irrev = run_with_stdin(
+        &[
+            "wash",
+            "--quiet",
+            "--lang",
+            "en",
+            "--irreversible",
+            "--style",
+            "redacted",
+            "--term",
+            "Juan Pérez",
+        ],
+        input,
+    );
+    assert!(en_irrev.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&en_irrev.stdout),
+        "El cliente [REDACTED] tiene la cédula [REDACTED] y su correo es [REDACTED]."
+    );
 }
 
 #[test]

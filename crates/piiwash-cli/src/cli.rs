@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use piiwash_core::{
     CsvOptions, CustomRule, DetectorConfig, EntityType, FormatOptions, InputFormat,
-    IrreversibleStyle, JsonOptions, TransformMode,
+    IrreversibleStyle, JsonOptions, TokenLocale, TransformMode,
 };
 
 use crate::error::{CliError, CliResult};
@@ -111,9 +111,37 @@ impl From<IrreversibleStyleArg> for IrreversibleStyle {
     }
 }
 
+/// Language for generated structured token prefixes (`es` or `en`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
+pub enum TokenLocaleArg {
+    /// Spanish tokens (`[PERSONA_1]`, `[CORREO_1]`, `[DOCUMENTO_1]`, `[REDACTADO]`).
+    #[default]
+    Es,
+    /// English tokens (`[PERSON_1]`, `[EMAIL_1]`, `[DOCUMENT_1]`, `[REDACTED]`).
+    En,
+}
+
+impl From<TokenLocaleArg> for TokenLocale {
+    fn from(value: TokenLocaleArg) -> Self {
+        match value {
+            TokenLocaleArg::Es => Self::Es,
+            TokenLocaleArg::En => Self::En,
+        }
+    }
+}
+
 /// Shared detector configuration flags used by `wash` and `inspect`.
 #[derive(Debug, Args)]
 pub struct DetectorArgs {
+    /// Language used for generated structured tokens (`es` or `en`).
+    #[arg(
+        long = "lang",
+        visible_alias = "token-locale",
+        value_enum,
+        default_value_t = TokenLocaleArg::Es
+    )]
+    pub lang: TokenLocaleArg,
+
     /// Built-in detectors to disable (comma-separated or repeated).
     #[arg(long = "disable", value_delimiter = ',')]
     pub disable: Vec<DetectorKind>,
@@ -133,7 +161,10 @@ impl DetectorArgs {
     /// # Errors
     /// Returns [`CliError::Usage`] if a `--regex` flag is not formatted as `LABEL=PATTERN`.
     pub fn to_detector_config(&self) -> CliResult<DetectorConfig> {
-        let mut cfg = DetectorConfig::default();
+        let mut cfg = DetectorConfig {
+            token_locale: self.lang.into(),
+            ..DetectorConfig::default()
+        };
 
         for disabled in &self.disable {
             match disabled {

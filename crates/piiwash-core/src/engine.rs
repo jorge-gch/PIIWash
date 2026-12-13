@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::analyzer::Analyzer;
 use crate::error::{PiiWashError, Result};
 use crate::session::{AnonymizationStats, EphemeralUniquenessTracker, SessionMap};
-use crate::types::{Detection, DetectorConfig, EntityType};
+use crate::types::{Detection, DetectorConfig, EntityType, TokenLocale};
 
 const TOKEN_PATTERN: &str = r"\[[A-Z][A-Z0-9_]*_\d+\]";
 
@@ -118,6 +118,7 @@ impl fmt::Debug for RehydrateReport {
 #[derive(Debug)]
 pub struct Engine {
     analyzer: Analyzer,
+    token_locale: TokenLocale,
 }
 
 impl Engine {
@@ -128,6 +129,7 @@ impl Engine {
     pub fn new(config: &DetectorConfig) -> Result<Self> {
         Ok(Self {
             analyzer: Analyzer::new(config)?,
+            token_locale: config.token_locale,
         })
     }
 
@@ -137,6 +139,12 @@ impl Engine {
     /// Propagates any configuration error.
     pub fn with_defaults() -> Result<Self> {
         Self::new(&DetectorConfig::default())
+    }
+
+    /// Returns the configured [`TokenLocale`] used for generated token prefixes.
+    #[must_use]
+    pub const fn token_locale(&self) -> TokenLocale {
+        self.token_locale
     }
 
     /// Runs analysis only (step 1 of the reviewable two-step workflow).
@@ -163,7 +171,7 @@ impl Engine {
     /// Propagates any span validation error.
     pub fn anonymize(&self, text: &str, mode: TransformMode) -> Result<AnonymizeOutput> {
         let detections = self.analyzer.analyze(text);
-        apply_detections(text, detections, mode)
+        apply_detections_with_locale(text, detections, mode, self.token_locale)
     }
 
     /// Analyzes and transforms `text` reversibly, updating an existing [`SessionMap`]
@@ -177,7 +185,12 @@ impl Engine {
         session: &mut SessionMap,
     ) -> Result<(String, Vec<Detection>, AnonymizationStats)> {
         let detections = self.analyzer.analyze(text);
-        let (output, stats) = apply_reversible_with_session(text, &detections, session)?;
+        let (output, stats) = apply_reversible_with_session_and_locale(
+            text,
+            &detections,
+            session,
+            self.token_locale,
+        )?;
         Ok((output, detections, stats))
     }
 
@@ -202,23 +215,27 @@ pub(crate) enum TransformState {
     Reversible {
         session: SessionMap,
         reserved_tokens: BTreeSet<String>,
+        locale: TokenLocale,
     },
     Irreversible {
         style: IrreversibleStyle,
         uniqueness: EphemeralUniquenessTracker,
+        locale: TokenLocale,
     },
 }
 
 impl TransformState {
-    pub(crate) fn new(mode: TransformMode, full_document: &str) -> Self {
+    pub(crate) fn new(mode: TransformMode, full_document: &str, locale: TokenLocale) -> Self {
         match mode {
             TransformMode::Reversible => Self::Reversible {
                 session: SessionMap::new(),
                 reserved_tokens: collect_reserved_tokens(full_document),
+                locale,
             },
             TransformMode::Irreversible { style } => Self::Irreversible {
                 style,
                 uniqueness: EphemeralUniquenessTracker::new(),
+                locale,
             },
         }
     }
@@ -257,21 +274,28 @@ impl TransformState {
                 Self::Reversible {
                     session,
                     reserved_tokens,
+                    locale,
                 } => {
                     let token = session.assign_token_with_reserved(
                         &det.entity_type,
                         original,
                         reserved_tokens,
+                        *locale,
                     );
                     out.push_str(&token);
+                    stats.record(&det.entity_type, *locale);
                 }
-                Self::Irreversible { style, uniqueness } => {
-                    uniqueness.insert(&det.entity_type, original);
-                    out.push_str(&irreversible_placeholder(&det.entity_type, *style));
+                Self::Irreversible {
+                    style,
+                    uniqueness,
+                    locale,
+                } => {
+                    uniqueness.insert(&det.entity_type, original, *locale);
+                    out.push_str(&irreversible_placeholder(&det.entity_type, *style, *locale));
+                    stats.record(&det.entity_type, *locale);
                 }
             }
 
-            stats.record(&det.entity_type);
             cursor = det.span.end;
         }
 
@@ -310,10 +334,8 @@ fn validate_detections(text: &str, detections: &[Detection]) -> Result<()> {
     Ok(())
 }
 
-/// Applies user-approved `detections` to `text` under the chosen [`TransformMode`].
-///
-/// This is step 2 of the `analyze -> review -> apply` workflow, allowing users
-/// to discard false positives before transforming and sharing the text.
+/// Applies user-approved `detections` to `text` under the chosen [`TransformMode`]
+/// using default Spanish token prefixes.
 ///
 /// # Errors
 /// Returns [`PiiWashError::InvalidSpan`] or [`PiiWashError::InvalidDetectionOrder`]
@@ -323,11 +345,25 @@ pub fn apply_detections(
     detections: Vec<Detection>,
     mode: TransformMode,
 ) -> Result<AnonymizeOutput> {
+    apply_detections_with_locale(text, detections, mode, TokenLocale::Es)
+}
+
+/// Locale-aware variant of [`apply_detections`] (step 2 of `analyze -> review -> apply`).
+///
+/// # Errors
+/// Returns [`PiiWashError::InvalidSpan`] or [`PiiWashError::InvalidDetectionOrder`]
+/// if `detections` are out of bounds, unsorted, or overlapping.
+pub fn apply_detections_with_locale(
+    text: &str,
+    detections: Vec<Detection>,
+    mode: TransformMode,
+    locale: TokenLocale,
+) -> Result<AnonymizeOutput> {
     match mode {
         TransformMode::Reversible => {
             let mut session = SessionMap::new();
             let (transformed, stats) =
-                apply_reversible_with_session(text, &detections, &mut session)?;
+                apply_reversible_with_session_and_locale(text, &detections, &mut session, locale)?;
             Ok(AnonymizeOutput {
                 text: transformed,
                 detections,
@@ -336,7 +372,8 @@ pub fn apply_detections(
             })
         }
         TransformMode::Irreversible { style } => {
-            let (transformed, stats) = apply_irreversible(text, &detections, style)?;
+            let (transformed, stats) =
+                apply_irreversible_with_locale(text, &detections, style, locale)?;
             Ok(AnonymizeOutput {
                 text: transformed,
                 detections,
@@ -347,7 +384,7 @@ pub fn apply_detections(
     }
 }
 
-/// Applies `detections` reversibly in a single pass, updating `session`.
+/// Applies `detections` reversibly in a single pass, updating `session` (default Spanish tokens).
 ///
 /// # Errors
 /// Returns an error if any detection span is invalid, unsorted, or overlapping.
@@ -355,6 +392,19 @@ pub fn apply_reversible_with_session(
     text: &str,
     detections: &[Detection],
     session: &mut SessionMap,
+) -> Result<(String, AnonymizationStats)> {
+    apply_reversible_with_session_and_locale(text, detections, session, TokenLocale::Es)
+}
+
+/// Locale-aware variant of [`apply_reversible_with_session`].
+///
+/// # Errors
+/// Returns an error if any detection span is invalid, unsorted, or overlapping.
+pub fn apply_reversible_with_session_and_locale(
+    text: &str,
+    detections: &[Detection],
+    session: &mut SessionMap,
+    locale: TokenLocale,
 ) -> Result<(String, AnonymizationStats)> {
     validate_detections(text, detections)?;
 
@@ -371,10 +421,14 @@ pub fn apply_reversible_with_session(
             start: det.span.start,
             end: det.span.end,
         })?;
-        let token =
-            session.assign_token_with_reserved(&det.entity_type, original, &reserved_tokens);
+        let token = session.assign_token_with_reserved(
+            &det.entity_type,
+            original,
+            &reserved_tokens,
+            locale,
+        );
         out.push_str(&token);
-        stats.record(&det.entity_type);
+        stats.record(&det.entity_type, locale);
         cursor = det.span.end;
     }
 
@@ -386,7 +440,8 @@ pub fn apply_reversible_with_session(
     Ok((out, stats))
 }
 
-/// Applies `detections` irreversibly in a single pass without creating any session map.
+/// Applies `detections` irreversibly in a single pass without creating any session map
+/// (default Spanish tokens).
 ///
 /// # Errors
 /// Returns an error if any detection span is invalid, unsorted, or overlapping.
@@ -394,6 +449,19 @@ pub fn apply_irreversible(
     text: &str,
     detections: &[Detection],
     style: IrreversibleStyle,
+) -> Result<(String, AnonymizationStats)> {
+    apply_irreversible_with_locale(text, detections, style, TokenLocale::Es)
+}
+
+/// Locale-aware variant of [`apply_irreversible`].
+///
+/// # Errors
+/// Returns an error if any detection span is invalid, unsorted, or overlapping.
+pub fn apply_irreversible_with_locale(
+    text: &str,
+    detections: &[Detection],
+    style: IrreversibleStyle,
+    locale: TokenLocale,
 ) -> Result<(String, AnonymizationStats)> {
     validate_detections(text, detections)?;
 
@@ -410,9 +478,9 @@ pub fn apply_irreversible(
             start: det.span.start,
             end: det.span.end,
         })?;
-        uniqueness.insert(&det.entity_type, original);
-        out.push_str(&irreversible_placeholder(&det.entity_type, style));
-        stats.record(&det.entity_type);
+        uniqueness.insert(&det.entity_type, original, locale);
+        out.push_str(&irreversible_placeholder(&det.entity_type, style, locale));
+        stats.record(&det.entity_type, locale);
         cursor = det.span.end;
     }
 
@@ -424,10 +492,17 @@ pub fn apply_irreversible(
     Ok((out, stats))
 }
 
-fn irreversible_placeholder(entity_type: &EntityType, style: IrreversibleStyle) -> String {
+fn irreversible_placeholder(
+    entity_type: &EntityType,
+    style: IrreversibleStyle,
+    locale: TokenLocale,
+) -> String {
     match style {
-        IrreversibleStyle::CategoryTag => format!("[{}]", entity_type.token_prefix()),
-        IrreversibleStyle::Redacted => "[REDACTADO]".to_owned(),
+        IrreversibleStyle::CategoryTag => format!("[{}]", entity_type.token_prefix_for(locale)),
+        IrreversibleStyle::Redacted => match locale {
+            TokenLocale::Es => "[REDACTADO]".to_owned(),
+            TokenLocale::En => "[REDACTED]".to_owned(),
+        },
     }
 }
 
@@ -664,6 +739,49 @@ mod tests {
             "De [REDACTADO] para [REDACTADO] (copia: [REDACTADO])."
         );
         assert!(red_res.session.is_none());
+    }
+
+    #[test]
+    fn english_token_locale_generates_english_tokens_and_redacted_marker() {
+        let config = DetectorConfig {
+            token_locale: TokenLocale::En,
+            custom_rules: vec![CustomRule::Literal {
+                name: "client_en".to_owned(),
+                entity_type: EntityType::Person,
+                term: "Jane Doe".to_owned(),
+                case_sensitive: false,
+            }],
+            ..DetectorConfig::default()
+        };
+        let Ok(engine) = Engine::new(&config) else {
+            panic!("engine should initialize");
+        };
+
+        let input = "Client Jane Doe (ID 1098765432) email jane@example.com";
+        let Ok(rev) = engine.anonymize(input, TransformMode::Reversible) else {
+            panic!("english reversible anonymize should succeed");
+        };
+        assert_eq!(
+            rev.text,
+            "Client [PERSON_1] (ID 1098765432) email [EMAIL_1]"
+        );
+        let Some(session) = rev.session else {
+            panic!("session must exist");
+        };
+        assert_eq!(rehydrate(&rev.text, &session).text, input);
+
+        let Ok(irrev) = engine.anonymize(
+            input,
+            TransformMode::Irreversible {
+                style: IrreversibleStyle::Redacted,
+            },
+        ) else {
+            panic!("english irreversible anonymize should succeed");
+        };
+        assert_eq!(
+            irrev.text,
+            "Client [REDACTED] (ID 1098765432) email [REDACTED]"
+        );
     }
 
     #[test]

@@ -7,6 +7,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{PiiWashError, Result};
 
+/// Language used for generated structured token prefixes and uniform redaction markers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TokenLocale {
+    /// Spanish token prefixes (`[PERSONA_1]`, `[CORREO_1]`, `[DOCUMENTO_1]`, `[REDACTADO]`).
+    #[default]
+    Es,
+    /// English token prefixes (`[PERSON_1]`, `[EMAIL_1]`, `[DOCUMENT_1]`, `[REDACTED]`).
+    En,
+}
+
 /// Categories of personally identifiable or confidential information.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -32,19 +43,32 @@ pub enum EntityType {
 }
 
 impl EntityType {
-    /// Returns the structured token prefix used during pseudonymization/redaction.
+    /// Returns the structured token prefix using the default Spanish locale (`[CORREO_1]`).
     #[must_use]
     pub fn token_prefix(&self) -> Cow<'static, str> {
-        match self {
-            Self::Email => Cow::Borrowed("CORREO"),
-            Self::Phone => Cow::Borrowed("TELEFONO"),
-            Self::DocumentId => Cow::Borrowed("DOCUMENTO"),
-            Self::CreditCard => Cow::Borrowed("TARJETA"),
-            Self::IpAddress => Cow::Borrowed("IP"),
-            Self::Person => Cow::Borrowed("PERSONA"),
-            Self::Organization => Cow::Borrowed("ORGANIZACION"),
-            Self::Location => Cow::Borrowed("UBICACION"),
-            Self::Custom(label) => {
+        self.token_prefix_for(TokenLocale::Es)
+    }
+
+    /// Returns the structured token prefix for the requested [`TokenLocale`].
+    #[must_use]
+    pub fn token_prefix_for(&self, locale: TokenLocale) -> Cow<'static, str> {
+        match (self, locale) {
+            (Self::Email, TokenLocale::Es) => Cow::Borrowed("CORREO"),
+            (Self::Email, TokenLocale::En) => Cow::Borrowed("EMAIL"),
+            (Self::Phone, TokenLocale::Es) => Cow::Borrowed("TELEFONO"),
+            (Self::Phone, TokenLocale::En) => Cow::Borrowed("PHONE"),
+            (Self::DocumentId, TokenLocale::Es) => Cow::Borrowed("DOCUMENTO"),
+            (Self::DocumentId, TokenLocale::En) => Cow::Borrowed("DOCUMENT"),
+            (Self::CreditCard, TokenLocale::Es) => Cow::Borrowed("TARJETA"),
+            (Self::CreditCard, TokenLocale::En) => Cow::Borrowed("CARD"),
+            (Self::IpAddress, _) => Cow::Borrowed("IP"),
+            (Self::Person, TokenLocale::Es) => Cow::Borrowed("PERSONA"),
+            (Self::Person, TokenLocale::En) => Cow::Borrowed("PERSON"),
+            (Self::Organization, TokenLocale::Es) => Cow::Borrowed("ORGANIZACION"),
+            (Self::Organization, TokenLocale::En) => Cow::Borrowed("ORGANIZATION"),
+            (Self::Location, TokenLocale::Es) => Cow::Borrowed("UBICACION"),
+            (Self::Location, TokenLocale::En) => Cow::Borrowed("LOCATION"),
+            (Self::Custom(label), _) => {
                 let sanitized: String = label
                     .chars()
                     .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
@@ -264,6 +288,9 @@ pub struct DetectorConfig {
     /// Optional user-defined literal terms and custom regex rules.
     #[serde(default)]
     pub custom_rules: Vec<CustomRule>,
+    /// Language used for generated structured tokens (`es` by default, or `en`).
+    #[serde(default)]
+    pub token_locale: TokenLocale,
 }
 
 impl Default for DetectorConfig {
@@ -275,6 +302,7 @@ impl Default for DetectorConfig {
             credit_card: true,
             ip_address: true,
             custom_rules: Vec::new(),
+            token_locale: TokenLocale::Es,
         }
     }
 }
@@ -336,6 +364,28 @@ mod tests {
         assert_eq!(EntityType::Person.token_prefix(), "PERSONA");
         assert_eq!(EntityType::Organization.token_prefix(), "ORGANIZACION");
         assert_eq!(EntityType::Location.token_prefix(), "UBICACION");
+        assert_eq!(EntityType::Email.token_prefix_for(TokenLocale::En), "EMAIL");
+        assert_eq!(EntityType::Phone.token_prefix_for(TokenLocale::En), "PHONE");
+        assert_eq!(
+            EntityType::DocumentId.token_prefix_for(TokenLocale::En),
+            "DOCUMENT"
+        );
+        assert_eq!(
+            EntityType::CreditCard.token_prefix_for(TokenLocale::En),
+            "CARD"
+        );
+        assert_eq!(
+            EntityType::Person.token_prefix_for(TokenLocale::En),
+            "PERSON"
+        );
+        assert_eq!(
+            EntityType::Organization.token_prefix_for(TokenLocale::En),
+            "ORGANIZATION"
+        );
+        assert_eq!(
+            EntityType::Location.token_prefix_for(TokenLocale::En),
+            "LOCATION"
+        );
         assert_eq!(
             EntityType::Custom("cliente-vip 01".to_owned()).token_prefix(),
             "CLIENTEVIP01"

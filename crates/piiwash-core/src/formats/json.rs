@@ -60,7 +60,7 @@ pub fn process(
         column: err.column(),
     })?;
 
-    let mut state = TransformState::new(mode, input);
+    let mut state = TransformState::new(mode, input, engine.token_locale());
     let mut stats = AnonymizationStats::default();
 
     let transformed = transform_value(engine, parsed, options, &mut state, &mut stats)?;

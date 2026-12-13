@@ -9,8 +9,8 @@ mod utf16;
 
 use piiwash_core::{
     AnonymizationStats, Confidence, Detection, DetectorConfig, Engine, EntityType, FormatOptions,
-    InputFormat, SessionMap, Span, TransformMode, apply_detections, decrypt_session,
-    encrypt_session, rehydrate,
+    InputFormat, SessionMap, Span, TokenLocale, TransformMode, apply_detections_with_locale,
+    decrypt_session, encrypt_session, rehydrate,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -171,12 +171,14 @@ impl PiiWashSession {
         text: &str,
         approved_js: JsValue,
         mode_js: JsValue,
+        locale_js: JsValue,
     ) -> Result<JsValue, JsValue> {
         let approved: Vec<WasmDetection> = serde_wasm_bindgen::from_value(approved_js)
             .map_err(|_| js_err("invalid approved detections payload"))?;
         let mode = parse_transform_mode(mode_js)?;
+        let locale = parse_token_locale(locale_js)?;
         let result = self
-            .apply_reviewed_internal(text, approved, mode)
+            .apply_reviewed_internal(text, approved, mode, locale)
             .map_err(js_err)?;
         serde_wasm_bindgen::to_value(&result).map_err(|e| js_err(e.to_string()))
     }
@@ -245,6 +247,7 @@ impl PiiWashSession {
         text: &str,
         approved: Vec<WasmDetection>,
         mode: TransformMode,
+        locale: TokenLocale,
     ) -> Result<WasmTransformResult, String> {
         let mut core_detections: Vec<Detection> = approved
             .into_iter()
@@ -262,7 +265,8 @@ impl PiiWashSession {
             .collect();
         core_detections.sort_by_key(|d| d.span.start);
 
-        let output = apply_detections(text, core_detections, mode).map_err(|e| e.to_string())?;
+        let output = apply_detections_with_locale(text, core_detections, mode, locale)
+            .map_err(|e| e.to_string())?;
         self.session = output.session;
 
         Ok(WasmTransformResult {
@@ -330,14 +334,18 @@ impl PiiWashSession {
     }
 }
 
-fn map_detections_to_wasm(text: &str, detections: Vec<Detection>) -> Vec<WasmDetection> {
+fn map_detections_to_wasm(
+    text: &str,
+    detections: Vec<Detection>,
+    locale: TokenLocale,
+) -> Vec<WasmDetection> {
     let mut mapper = Utf16Mapper::new(text);
     let mut out = Vec::with_capacity(detections.len());
 
     for (id, det) in detections.into_iter().enumerate() {
         let start_utf16 = mapper.utf8_to_utf16(det.span.start);
         let end_utf16 = mapper.utf8_to_utf16(det.span.end);
-        let category = det.entity_type.token_prefix().into_owned();
+        let category = det.entity_type.token_prefix_for(locale).into_owned();
         out.push(WasmDetection {
             id,
             entity_type: det.entity_type,
@@ -357,7 +365,11 @@ fn map_detections_to_wasm(text: &str, detections: Vec<Detection>) -> Vec<WasmDet
 fn analyze_internal(text: &str, config: &DetectorConfig) -> Result<Vec<WasmDetection>, String> {
     let engine = Engine::new(config).map_err(|e| e.to_string())?;
     let detections = engine.analyze(text);
-    Ok(map_detections_to_wasm(text, detections))
+    Ok(map_detections_to_wasm(
+        text,
+        detections,
+        config.token_locale,
+    ))
 }
 
 fn analyze_with_external_internal(
@@ -387,7 +399,7 @@ fn analyze_with_external_internal(
     let merged = engine
         .analyze_with_external(text, core_external)
         .map_err(|e| e.to_string())?;
-    Ok(map_detections_to_wasm(text, merged))
+    Ok(map_detections_to_wasm(text, merged, config.token_locale))
 }
 
 fn parse_format(format: &str) -> Result<InputFormat, String> {
@@ -419,6 +431,13 @@ fn parse_transform_mode(val: JsValue) -> Result<TransformMode, JsValue> {
         return Ok(TransformMode::Reversible);
     }
     serde_wasm_bindgen::from_value(val).map_err(|_| js_err("invalid transform mode"))
+}
+
+fn parse_token_locale(val: JsValue) -> Result<TokenLocale, JsValue> {
+    if val.is_undefined() || val.is_null() {
+        return Ok(TokenLocale::Es);
+    }
+    serde_wasm_bindgen::from_value(val).map_err(|_| js_err("invalid token locale"))
 }
 
 fn js_err(message: impl Into<String>) -> JsValue {
@@ -461,8 +480,12 @@ mod tests {
             .collect();
 
         let mut session = PiiWashSession::new();
-        let Ok(res) = session.apply_reviewed_internal(text, approved, TransformMode::Reversible)
-        else {
+        let Ok(res) = session.apply_reviewed_internal(
+            text,
+            approved,
+            TransformMode::Reversible,
+            TokenLocale::Es,
+        ) else {
             panic!("apply_reviewed_internal should succeed");
         };
 
@@ -575,10 +598,14 @@ mod tests {
             vec!["PERSONA", "ORGANIZACION", "UBICACION", "CORREO"]
         );
 
-        // Apply and rehydrate roundtrip using merged detections.
+        // Apply and rehydrate roundtrip using merged detections (in both ES and EN).
         let mut session = PiiWashSession::new();
-        let Ok(washed) = session.apply_reviewed_internal(text, merged, TransformMode::Reversible)
-        else {
+        let Ok(washed) = session.apply_reviewed_internal(
+            text,
+            merged.clone(),
+            TransformMode::Reversible,
+            TokenLocale::Es,
+        ) else {
             panic!("apply_reviewed_internal should succeed");
         };
         assert_eq!(
@@ -589,6 +616,23 @@ mod tests {
             panic!("rehydrate should succeed");
         };
         assert_eq!(restored.text, text);
+
+        let Ok(washed_en) = session.apply_reviewed_internal(
+            text,
+            merged,
+            TransformMode::Reversible,
+            TokenLocale::En,
+        ) else {
+            panic!("english apply_reviewed_internal should succeed");
+        };
+        assert_eq!(
+            washed_en.text,
+            "🌳 [PERSON_1] trabaja en [ORGANIZATION_1] en [LOCATION_1] ([EMAIL_1])."
+        );
+        let Ok(restored_en) = session.rehydrate_internal(&washed_en.text) else {
+            panic!("english rehydrate should succeed");
+        };
+        assert_eq!(restored_en.text, text);
 
         // Mid-surrogate offset inside leading emoji '🌳' (UTF-16 index 1) must error cleanly.
         let bad = vec![ExternalWasmDetection {

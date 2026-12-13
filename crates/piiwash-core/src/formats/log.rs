@@ -27,7 +27,7 @@ fn split_line_ending(line_with_ending: &str) -> (&str, &str) {
 /// # Errors
 /// Propagates internal span validation errors if any occur.
 pub fn process(engine: &Engine, input: &str, mode: TransformMode) -> Result<FormatOutput> {
-    let mut state = TransformState::new(mode, input);
+    let mut state = TransformState::new(mode, input, engine.token_locale());
     let mut stats = AnonymizationStats::default();
     let mut warnings = Vec::new();
     let mut out = String::with_capacity(input.len());

@@ -29,7 +29,10 @@ pub fn run(args: &InspectArgs) -> CliResult<ExitCode> {
 
     let mut counts_by_type = BTreeMap::new();
     for det in &detections {
-        let key = det.entity_type.token_prefix().into_owned();
+        let key = det
+            .entity_type
+            .token_prefix_for(detector_config.token_locale)
+            .into_owned();
         *counts_by_type.entry(key).or_insert(0) += 1;
     }
 
@@ -56,7 +59,8 @@ pub fn run(args: &InspectArgs) -> CliResult<ExitCode> {
                 "  [{}..{}] {} (confidence={:?}, detector={})",
                 det.span.start,
                 det.span.end,
-                det.entity_type.token_prefix(),
+                det.entity_type
+                    .token_prefix_for(detector_config.token_locale),
                 det.confidence,
                 det.detector_id
             );

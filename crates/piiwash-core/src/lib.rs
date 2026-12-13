@@ -20,12 +20,13 @@ pub use crypto::{KdfParams, decrypt_session, encrypt_session, encrypt_session_wi
 pub use detector::Detector;
 pub use engine::{
     AnonymizeOutput, Engine, IrreversibleStyle, RehydrateReport, TransformMode, apply_detections,
-    apply_irreversible, apply_reversible_with_session, rehydrate,
+    apply_detections_with_locale, apply_irreversible, apply_irreversible_with_locale,
+    apply_reversible_with_session, apply_reversible_with_session_and_locale, rehydrate,
 };
 pub use error::{PiiWashError, Result};
 pub use formats::{CsvOptions, FormatOptions, FormatOutput, InputFormat, JsonOptions};
 pub use session::{AnonymizationStats, SessionMap};
-pub use types::{Confidence, CustomRule, Detection, DetectorConfig, EntityType, Span};
+pub use types::{Confidence, CustomRule, Detection, DetectorConfig, EntityType, Span, TokenLocale};
 
 /// Returns the semantic version of the `piiwash-core` engine.
 #[must_use]
