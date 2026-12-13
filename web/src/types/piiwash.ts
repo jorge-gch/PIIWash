@@ -1,5 +1,7 @@
 export type InputFormat = 'plain' | 'csv' | 'json' | 'log';
 
+export type TokenLocale = 'es' | 'en';
+
 export type Confidence = 'low' | 'medium' | 'high';
 
 export type EntityType =
@@ -35,6 +37,7 @@ export interface DetectorConfig {
   credit_card: boolean;
   ip_address: boolean;
   custom_rules: CustomRule[];
+  token_locale: TokenLocale;
 }
 
 export const DEFAULT_DETECTOR_CONFIG: DetectorConfig = {
@@ -44,6 +47,7 @@ export const DEFAULT_DETECTOR_CONFIG: DetectorConfig = {
   credit_card: true,
   ip_address: true,
   custom_rules: [],
+  token_locale: 'es',
 };
 
 export interface FormatOptions {
@@ -135,6 +139,7 @@ export type WorkerRequestBody =
       text: string;
       approved: WasmDetection[];
       mode: TransformMode;
+      locale?: TokenLocale;
     }
   | {
       type: 'processFormat';

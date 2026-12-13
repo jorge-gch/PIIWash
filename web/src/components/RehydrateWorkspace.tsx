@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useI18n } from '../i18n/useI18n';
 import type { UsePiiWashEngineResult } from '../hooks/usePiiWashEngine';
 import type { WasmRehydrateResult } from '../types/piiwash';
 import { downloadTextFile } from '../utils/files';
@@ -8,6 +9,7 @@ interface RehydrateWorkspaceProps {
 }
 
 export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
+  const { t } = useI18n();
   const [tokenizedInput, setTokenizedInput] = useState('');
   const [report, setReport] = useState<WasmRehydrateResult | null>(null);
   const [rehydrateError, setRehydrateError] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
 
   const handleRehydrate = async () => {
     if (!tokenizedInput.trim()) {
-      setRehydrateError('Pega la respuesta que contiene tokens (ej. [CORREO_1]) para rehidratar.');
+      setRehydrateError(t.rehydrate.errEmptyInput);
       return;
     }
     setRehydrateError(null);
@@ -39,9 +41,7 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
       const res = await engine.rehydrate(tokenizedInput);
       setReport(res);
     } catch (err) {
-      setRehydrateError(
-        err instanceof Error ? err.message : 'No se pudo rehidratar el contenido.',
-      );
+      setRehydrateError(err instanceof Error ? err.message : t.rehydrate.errRehydrateFailed);
     }
   };
 
@@ -49,21 +49,21 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
     event.preventDefault();
     setExportFeedback(null);
     if (!exportPass) {
-      setExportFeedback('Define una contraseña para cifrar el mapa de sesión.');
+      setExportFeedback(t.rehydrate.errNoExportPass);
       return;
     }
     if (exportPass !== exportConfirm) {
-      setExportFeedback('Las contraseñas no coinciden.');
+      setExportFeedback(t.rehydrate.errPassMismatch);
       return;
     }
     try {
       const envelope = await engine.exportEncryptedSession(exportPass);
-      downloadTextFile('sesion.piiwash.enc', envelope, 'application/json;charset=utf-8');
+      downloadTextFile('session.piiwash.enc', envelope, 'application/json;charset=utf-8');
       setExportPass('');
       setExportConfirm('');
-      setExportFeedback('Mapa cifrado con Argon2id + XChaCha20-Poly1305 descargado localmente.');
+      setExportFeedback(t.rehydrate.exportSuccess);
     } catch (err) {
-      setExportFeedback(err instanceof Error ? err.message : 'No se pudo cifrar el mapa.');
+      setExportFeedback(err instanceof Error ? err.message : t.rehydrate.errExportFailed);
     }
   };
 
@@ -71,23 +71,19 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
     event.preventDefault();
     setImportFeedback(null);
     if (!importFileText) {
-      setImportFeedback('Selecciona primero un archivo .piiwash.enc local.');
+      setImportFeedback(t.rehydrate.errNoImportFile);
       return;
     }
     if (!importPass) {
-      setImportFeedback('Introduce la contraseña con la que se cifró el mapa.');
+      setImportFeedback(t.rehydrate.errNoImportPass);
       return;
     }
     try {
       const nextStatus = await engine.importEncryptedSession(importFileText, importPass);
       setImportPass('');
-      setImportFeedback(
-        `Sesión cargada en memoria WASM (${nextStatus.sessionEntryCount} entidades listas para rehidratar).`,
-      );
+      setImportFeedback(t.rehydrate.importSuccess(nextStatus.sessionEntryCount));
     } catch (err) {
-      setImportFeedback(
-        err instanceof Error ? err.message : 'Contraseña incorrecta o archivo alterado.',
-      );
+      setImportFeedback(err instanceof Error ? err.message : t.rehydrate.errImportFailed);
     }
   };
 
@@ -98,7 +94,7 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      setRehydrateError('El navegador bloqueó el portapapeles. Puedes copiar el texto manualmente.');
+      setRehydrateError(t.rehydrate.errClipboard);
     }
   };
 
@@ -106,25 +102,21 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
     <div className="flex flex-1 flex-col">
       {/* Encrypted session vault strip */}
       <section
-        aria-label="Gestión del mapa reversible cifrado"
+        aria-label={t.rehydrate.vaultSectionAria}
         className="border-b border-[#D8E0EB] bg-white"
       >
         <div className="mx-auto grid max-w-7xl gap-6 px-5 py-4 sm:px-8 lg:grid-cols-2">
           {/* Export */}
           <form onSubmit={(e) => void handleExportEncrypted(e)} className="space-y-2">
-            <h2 className="text-xs font-semibold text-[#132238]">
-              Exportar mapa cifrado (.piiwash.enc)
-            </h2>
-            <p className="text-xs text-[#52627A]">
-              Cifra el mapa activo con Argon2id y XChaCha20-Poly1305. Compatible con la CLI.
-            </p>
+            <h2 className="text-xs font-semibold text-[#132238]">{t.rehydrate.exportHeading}</h2>
+            <p className="text-xs text-[#52627A]">{t.rehydrate.exportHint}</p>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="password"
                 value={exportPass}
                 onChange={(e) => setExportPass(e.target.value)}
-                placeholder="Contraseña"
-                aria-label="Contraseña para cifrar mapa"
+                placeholder={t.rehydrate.passphrasePlaceholder}
+                aria-label={t.rehydrate.passphraseAria}
                 disabled={!hasSession || engine.isBusy}
                 className="w-40 rounded border border-[#D8E0EB] bg-white px-2.5 py-1.5 text-xs disabled:bg-[#F5F7FA]"
               />
@@ -132,30 +124,29 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
                 type="password"
                 value={exportConfirm}
                 onChange={(e) => setExportConfirm(e.target.value)}
-                placeholder="Confirmar contraseña"
-                aria-label="Confirmar contraseña para cifrar mapa"
+                placeholder={t.rehydrate.confirmPlaceholder}
+                aria-label={t.rehydrate.confirmAria}
                 disabled={!hasSession || engine.isBusy}
                 className="w-40 rounded border border-[#D8E0EB] bg-white px-2.5 py-1.5 text-xs disabled:bg-[#F5F7FA]"
               />
               <button
                 type="submit"
                 disabled={!hasSession || engine.isBusy}
-                className="rounded border border-[#132238] bg-[#132238] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1B56B8] hover:border-[#1B56B8] disabled:cursor-not-allowed disabled:opacity-45"
+                className="rounded border border-[#132238] bg-[#132238] px-3 py-1.5 text-xs font-medium text-white hover:border-[#1B56B8] hover:bg-[#1B56B8] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                Cifrar y descargar
+                {t.rehydrate.encryptAndDownload}
               </button>
             </div>
             {exportFeedback && <p className="text-xs text-[#1B56B8]">{exportFeedback}</p>}
           </form>
 
           {/* Import */}
-          <form onSubmit={(e) => void handleImportEncrypted(e)} className="space-y-2 lg:border-l lg:border-[#D8E0EB] lg:pl-6">
-            <h2 className="text-xs font-semibold text-[#132238]">
-              Importar mapa cifrado (.piiwash.enc)
-            </h2>
-            <p className="text-xs text-[#52627A]">
-              Restaura una sesión previa creada en el navegador o con `piiwash wash --map-out`.
-            </p>
+          <form
+            onSubmit={(e) => void handleImportEncrypted(e)}
+            className="space-y-2 lg:border-l lg:border-[#D8E0EB] lg:pl-6"
+          >
+            <h2 className="text-xs font-semibold text-[#132238]">{t.rehydrate.importHeading}</h2>
+            <p className="text-xs text-[#52627A]">{t.rehydrate.importHint}</p>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={importFileRef}
@@ -176,14 +167,14 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
                 onClick={() => importFileRef.current?.click()}
                 className="rounded border border-[#D8E0EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#132238] hover:border-[#132238]"
               >
-                {importFileName ? importFileName : 'Seleccionar .piiwash.enc'}
+                {importFileName ? importFileName : t.rehydrate.selectEncBtn}
               </button>
               <input
                 type="password"
                 value={importPass}
                 onChange={(e) => setImportPass(e.target.value)}
-                placeholder="Contraseña del mapa"
-                aria-label="Contraseña para descifrar mapa"
+                placeholder={t.rehydrate.importPassPlaceholder}
+                aria-label={t.rehydrate.importPassAria}
                 disabled={engine.isBusy}
                 className="w-44 rounded border border-[#D8E0EB] bg-white px-2.5 py-1.5 text-xs"
               />
@@ -192,7 +183,7 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
                 disabled={!importFileText || !importPass || engine.isBusy}
                 className="rounded bg-[#1B56B8] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#154596] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                Descifrar sesión
+                {t.rehydrate.decryptSessionBtn}
               </button>
             </div>
             {importFeedback && <p className="text-xs text-[#1B56B8]">{importFeedback}</p>}
@@ -202,22 +193,23 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
 
       {/* Main two-column rehydration desk */}
       <div className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 divide-y divide-[#D8E0EB] lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-        <section aria-label="Respuesta con tokens" className="flex flex-col gap-4 px-5 py-5 sm:px-8">
+        <section
+          aria-label={t.rehydrate.inputSectionAria}
+          className="flex flex-col gap-4 px-5 py-5 sm:px-8"
+        >
           <div>
-            <h2 className="text-sm font-semibold text-[#132238]">Respuesta del LLM con tokens</h2>
-            <p className="text-xs text-[#52627A]">
-              Pega aquí la respuesta que contiene identificadores como `[PERSONA_1]` o `[CORREO_1]`.
-            </p>
+            <h2 className="text-sm font-semibold text-[#132238]">{t.rehydrate.inputHeading}</h2>
+            <p className="text-xs text-[#52627A]">{t.rehydrate.inputHint}</p>
           </div>
 
           <textarea
-            aria-label="Texto con tokens para rehidratar"
+            aria-label={t.rehydrate.inputAria}
             value={tokenizedInput}
             onChange={(e) => {
               setTokenizedInput(e.target.value);
               setRehydrateError(null);
             }}
-            placeholder="Ejemplo: Contactar a [PERSONA_1] al correo [CORREO_1] sobre la cédula [DOCUMENTO_1]."
+            placeholder={t.rehydrate.inputPlaceholder}
             rows={11}
             className="doc-surface min-h-64 w-full resize-y rounded border border-[#D8E0EB] bg-white p-4 text-[13px] leading-relaxed text-[#132238] placeholder:text-[#52627A]/70 focus:border-[#1B56B8]"
           />
@@ -229,13 +221,11 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
               disabled={!hasSession || engine.isBusy || !tokenizedInput.trim()}
               className="rounded bg-[#1B56B8] px-4 py-2 text-xs font-medium text-white hover:bg-[#154596] disabled:cursor-not-allowed disabled:opacity-45"
             >
-              Rehidratar respuesta
+              {t.rehydrate.rehydrateBtn}
             </button>
 
             {!hasSession && (
-              <span className="text-xs text-[#52627A]">
-                Primero anonimiza en modo reversible o importa un archivo `.piiwash.enc`.
-              </span>
+              <span className="text-xs text-[#52627A]">{t.rehydrate.noSessionHint}</span>
             )}
           </div>
 
@@ -249,13 +239,14 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
           )}
         </section>
 
-        <section aria-label="Texto restaurado" className="flex flex-col gap-4 px-5 py-5 sm:px-8">
+        <section
+          aria-label={t.rehydrate.outputSectionAria}
+          className="flex flex-col gap-4 px-5 py-5 sm:px-8"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-[#132238]">Texto restaurado</h2>
-              <p className="text-xs text-[#52627A]">
-                Rehidratación en una sola pasada para evitar sustituciones encadenadas.
-              </p>
+              <h2 className="text-sm font-semibold text-[#132238]">{t.rehydrate.outputHeading}</h2>
+              <p className="text-xs text-[#52627A]">{t.rehydrate.outputHint}</p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -264,28 +255,28 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
                 disabled={!report}
                 className="rounded border border-[#D8E0EB] bg-white px-3 py-1.5 text-xs font-medium text-[#132238] hover:border-[#1B56B8] hover:text-[#1B56B8] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {copied ? 'Texto copiado' : 'Copiar texto restaurado'}
+                {copied ? t.rehydrate.textCopied : t.rehydrate.copyRestored}
               </button>
               <button
                 type="button"
-                onClick={() => report && downloadTextFile('rehidratado.txt', report.text)}
+                onClick={() => report && downloadTextFile(t.rehydrate.downloadFilename, report.text)}
                 disabled={!report}
                 className="rounded border border-[#D8E0EB] bg-white px-3 py-1.5 text-xs font-medium text-[#132238] hover:border-[#132238] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                Descargar texto
+                {t.rehydrate.downloadText}
               </button>
             </div>
           </div>
 
           <pre
-            aria-label="Resultado rehidratado"
+            aria-label={t.rehydrate.outputAria}
             className="font-doc min-h-64 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded border border-[#D8E0EB] bg-white p-4 text-[13px] leading-relaxed text-[#132238]"
           >
             {report ? (
               report.text
             ) : (
               <span className="font-sans text-xs text-[#52627A]">
-                El contenido con los valores originales restaurados aparecerá aquí.
+                {t.rehydrate.outputPlaceholder}
               </span>
             )}
           </pre>
@@ -293,17 +284,17 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
           {report && (
             <div className="space-y-2 rounded border border-[#D8E0EB] bg-white p-4 text-xs">
               <p className="font-semibold text-[#132238]">
-                Tokens restaurados: {report.replaced_count}
+                {t.rehydrate.restoredCount(report.replaced_count)}
               </p>
               {report.unknown_tokens.length > 0 && (
                 <div className="rounded border border-[#B42318]/30 bg-[#B42318]/5 px-3 py-2 text-[#7A1811]">
-                  <strong>Tokens desconocidos (dejados intactos):</strong>{' '}
+                  <strong>{t.rehydrate.unknownTokensLabel}</strong>{' '}
                   <span className="font-doc">{report.unknown_tokens.join(', ')}</span>
                 </div>
               )}
               {report.unused_session_tokens.length > 0 && (
                 <p className="text-[#52627A]">
-                  <strong>Tokens de la sesión no presentes en la respuesta:</strong>{' '}
+                  <strong>{t.rehydrate.unusedTokensLabel}</strong>{' '}
                   <span className="font-doc">{report.unused_session_tokens.join(', ')}</span>
                 </p>
               )}

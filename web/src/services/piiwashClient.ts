@@ -4,6 +4,7 @@ import type {
   ExternalDetectionInput,
   FormatOptions,
   InputFormat,
+  TokenLocale,
   TransformMode,
   WasmDetection,
   WasmRehydrateResult,
@@ -89,8 +90,9 @@ export class PiiWashWorkerClient {
     text: string,
     approved: WasmDetection[],
     mode: TransformMode,
+    locale?: TokenLocale,
   ): Promise<WasmTransformResult> {
-    return this.call<WasmTransformResult>({ type: 'applyReviewed', text, approved, mode });
+    return this.call<WasmTransformResult>({ type: 'applyReviewed', text, approved, mode, locale });
   }
 
   processFormat(

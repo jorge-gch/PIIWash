@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/useI18n';
 import type { WasmDetection } from '../types/piiwash';
 import { categoryHighlightClass } from '../utils/files';
 
@@ -10,8 +11,8 @@ interface AnnotatedPreviewProps {
 
 /**
  * Interactive redaction review surface.
- * Uses exact UTF-16 code unit offsets produced by `piiwash-wasm` so Spanish
- * accents and emojis align precisely. Clicking any highlight toggles whether
+ * Uses exact UTF-16 code unit offsets produced by `piiwash-wasm` so accented
+ * characters and emojis align precisely. Clicking any highlight toggles whether
  * that detection will be redacted or left intact as a false positive.
  */
 export function AnnotatedPreview({
@@ -20,10 +21,12 @@ export function AnnotatedPreview({
   excludedIds,
   onToggleDetection,
 }: AnnotatedPreviewProps) {
+  const { t } = useI18n();
+
   if (!text) {
     return (
       <div className="flex h-64 items-center justify-center rounded border border-dashed border-[#D8E0EB] bg-[#F5F7FA]/60 px-6 text-center text-sm text-[#52627A]">
-        Escribe o carga un documento para inspeccionar las detecciones antes de redactar.
+        {t.preview.empty}
       </div>
     );
   }
@@ -49,9 +52,7 @@ export function AnnotatedPreview({
         data-excluded={isExcluded ? 'true' : 'false'}
         aria-pressed={!isExcluded}
         title={
-          isExcluded
-            ? `${det.category} excluido (clic para volver a incluir)`
-            : `${det.category} detectado (clic para excluir como falso positivo)`
+          isExcluded ? t.preview.titleExcluded(det.category) : t.preview.titleIncluded(det.category)
         }
         className={`entity-mark ${colorClass}`}
       >
@@ -71,7 +72,7 @@ export function AnnotatedPreview({
 
   return (
     <div
-      aria-label="Vista previa interactiva de detecciones"
+      aria-label={t.preview.ariaLabel}
       className="font-doc min-h-64 max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded border border-[#D8E0EB] bg-white p-4 text-[13px] leading-relaxed text-[#132238]"
     >
       {nodes}

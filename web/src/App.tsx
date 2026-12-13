@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { AnonymizeWorkspace } from './components/AnonymizeWorkspace';
 import { RehydrateWorkspace } from './components/RehydrateWorkspace';
 import { TopBar, type ActiveTab } from './components/TopBar';
+import { I18nProvider } from './i18n/I18nContext';
+import { useI18n } from './i18n/useI18n';
+import type { Locale } from './i18n/translations';
 import { useLocalNer } from './hooks/useLocalNer';
 import { usePiiWashEngine, type PiiWashEngineApi } from './hooks/usePiiWashEngine';
 import { usePwaStatus } from './hooks/usePwaStatus';
@@ -16,9 +19,11 @@ import {
 interface AppProps {
   engineClient?: PiiWashEngineApi;
   nerClient?: LocalNerApi;
+  initialLocale?: Locale;
 }
 
-export function App({ engineClient, nerClient }: AppProps) {
+function AppShell({ engineClient, nerClient }: Omit<AppProps, 'initialLocale'>) {
+  const { t } = useI18n();
   const engine = usePiiWashEngine(engineClient);
   const ner = useLocalNer(nerClient);
   const pwa = usePwaStatus();
@@ -43,7 +48,7 @@ export function App({ engineClient, nerClient }: AppProps) {
           className="border-b border-[#B42318]/30 bg-[#B42318]/10 px-5 py-3 text-xs text-[#7A1811] sm:px-8"
         >
           <div className="mx-auto max-w-7xl">
-            <strong>Error al iniciar el motor local:</strong> {engine.initError}
+            <strong>{t.initEngineErrorPrefix}</strong> {engine.initError}
           </div>
         </div>
       )}
@@ -67,5 +72,13 @@ export function App({ engineClient, nerClient }: AppProps) {
         )}
       </main>
     </div>
+  );
+}
+
+export function App({ engineClient, nerClient, initialLocale }: AppProps) {
+  return (
+    <I18nProvider initialLocale={initialLocale}>
+      <AppShell engineClient={engineClient} nerClient={nerClient} />
+    </I18nProvider>
   );
 }

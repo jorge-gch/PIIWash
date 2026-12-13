@@ -26,17 +26,21 @@ Global flag: `-q` / `--quiet` suppresses non-essential diagnostic summaries on `
 - `--csv-no-headers`: treat the first CSV row as data rather than a header row.
 - `--json-compact`: emit compact single-line JSON instead of pretty-printed JSON.
 - `--irreversible`: perform irreversible redaction without creating any session map (mutually exclusive with `--map-out`).
-- `--style <category|redacted>`: placeholder style in irreversible mode (`category` emits `[CORREO]` without numbering; `redacted` emits `[REDACTADO]`).
+- `--style <category|redacted>`: placeholder style in irreversible mode (`category` emits `[CORREO]` / `[EMAIL]` without numbering; `redacted` emits `[REDACTADO]` / `[REDACTED]`).
+- `--lang <es|en>` *(alias `--token-locale`, default `es`)*: language for generated token prefixes (`[PERSONA_1]`, `[CORREO_1]`, `[DOCUMENTO_1]`, `[REDACTADO]` vs. `[PERSON_1]`, `[EMAIL_1]`, `[DOCUMENT_1]`, `[REDACTED]`).
 - `-m, --map-out <FILE>`: encrypt and write the reversible session map to `.piiwash.enc` (owner-only `0600` permissions on Unix).
 - `--passphrase-file <FILE>`: read passphrase from a local file for non-interactive scripts/automation.
 - `--disable <LIST>`: disable built-in detectors (comma-separated or repeated: `email`, `phone`, `document-id`, `credit-card`, `ip-address`).
-- `--term <TEXT>` *(repeatable)*: exact literal term to mask as `[PERSONA_N]`.
+- `--term <TEXT>` *(repeatable)*: exact literal term to mask as `[PERSONA_N]` (or `[PERSON_N]` with `--lang en`).
 - `--regex <LABEL=PATTERN>` *(repeatable)*: custom linear-time regular expression rule.
 
 ### Examples
 ```bash
 # Pseudonymize text and save an encrypted session map (prompts securely with no echo)
 piiwash wash -i report.txt -o report_clean.txt --map-out session.piiwash.enc
+
+# Pseudonymize using English token prefixes ([PERSON_1], [EMAIL_1], [CARD_1], etc.)
+piiwash wash -i report_en.txt -o report_en_clean.txt --lang en --term "Jane Doe" --map-out session_en.piiwash.enc
 
 # Process a semicolon-delimited CSV
 piiwash wash -i customers.csv -o customers_clean.csv --csv-delimiter ';' --map-out customers.piiwash.enc
@@ -75,7 +79,7 @@ Scans input without modifying it and **never prints raw PII values**, making it 
 - `-i, --input <FILE>`: input file path (reads from `stdin` if omitted).
 - `--json`: emit a machine-readable JSON audit report (counts, UTF-8 byte spans, confidence, detector IDs).
 - `--fail-on-pii`: exit with status code **`2`** if one or more PII patterns are detected.
-- Supports `--disable`, `--term`, and `--regex`.
+- Supports `--lang`, `--disable`, `--term`, and `--regex`.
 
 ### CI / Pre-Commit Example
 ```bash

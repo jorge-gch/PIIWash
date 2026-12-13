@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { useI18n } from '../i18n/useI18n';
 import type { UseLocalNerResult } from '../hooks/useLocalNer';
 
 interface LocalNerPanelProps {
@@ -16,6 +17,7 @@ export function LocalNerPanel({
   onRefreshModelCache,
   onClearModelCache,
 }: LocalNerPanelProps) {
+  const { t } = useI18n();
   const localFilesRef = useRef<HTMLInputElement | null>(null);
 
   const isReady = ner.lifecycle === 'ready';
@@ -23,7 +25,7 @@ export function LocalNerPanel({
 
   return (
     <section
-      aria-label="Detección neuronal local NER con ONNX Runtime Web"
+      aria-label={t.ner.sectionAria}
       className="border-t border-[#D8E0EB] bg-white"
     >
       <div className="mx-auto max-w-7xl px-5 py-3 sm:px-8">
@@ -36,21 +38,19 @@ export function LocalNerPanel({
                 onChange={(e) => ner.setEnabled(e.target.checked)}
                 className="h-4 w-4 accent-[#1B56B8]"
               />
-              <span>Detección neuronal local (NER ONNX)</span>
+              <span>{t.ner.toggleLabel}</span>
             </label>
 
             <span className="text-xs text-[#52627A]">
-              {isLoading && 'Cargando modelo ONNX en Web Worker...'}
+              {isLoading && t.ner.loadingStatus}
               {isReady &&
                 ner.modelInfo &&
-                `Modelo activo: ${ner.modelInfo.label} (${ner.modelInfo.vocabSize.toLocaleString()} tokens)${
-                  ner.lastInferenceMs !== null
-                    ? `, última inferencia ${ner.lastInferenceMs} ms`
-                    : ''
-                }`}
-              {!isLoading &&
-                !isReady &&
-                'Opcional: detecta nombres propios, organizaciones y ubicaciones en texto libre sin salir del navegador.'}
+                t.ner.readyStatus(
+                  ner.modelInfo.label,
+                  ner.modelInfo.vocabSize.toLocaleString(),
+                  ner.lastInferenceMs,
+                )}
+              {!isLoading && !isReady && t.ner.idleHint}
             </span>
           </div>
 
@@ -60,7 +60,7 @@ export function LocalNerPanel({
               onClick={() => void ner.unload()}
               className="rounded border border-[#D8E0EB] px-2.5 py-1 text-xs font-medium text-[#52627A] hover:border-[#B42318] hover:text-[#B42318]"
             >
-              Liberar modelo de memoria
+              {t.ner.unloadBtn}
             </button>
           )}
         </div>
@@ -69,8 +69,9 @@ export function LocalNerPanel({
           <div className="mt-3 space-y-3 border-t border-[#D8E0EB] pt-3">
             {!isPlainText && (
               <p className="text-xs text-[#52627A]">
-                El modelo NER neuronal analiza prosa en <strong>Texto plano</strong> (donde existe
-                contexto gramatical). En CSV, JSON y Logs se utiliza el motor determinista Rust.
+                {t.ner.plainOnlyHintPrefix}
+                <strong>{t.ner.plainOnlyHintStrong}</strong>
+                {t.ner.plainOnlyHintSuffix}
               </p>
             )}
 
@@ -86,7 +87,7 @@ export function LocalNerPanel({
                   }
                   className="rounded border border-[#132238] bg-[#132238] px-3 py-1.5 text-xs font-medium text-white hover:border-[#1B56B8] hover:bg-[#1B56B8] disabled:opacity-45"
                 >
-                  {isReady ? 'Recargar desde /models/ner' : 'Cargar modelo local (/models/ner)'}
+                  {isReady ? t.ner.reloadSelfBtn : t.ner.loadSelfBtn}
                 </button>
 
                 <input
@@ -108,7 +109,7 @@ export function LocalNerPanel({
                   onClick={() => localFilesRef.current?.click()}
                   className="rounded border border-[#D8E0EB] bg-white px-3 py-1.5 text-xs font-medium text-[#132238] hover:border-[#132238] disabled:opacity-45"
                 >
-                  Seleccionar archivos locales (.onnx + vocab + config)
+                  {t.ner.selectFilesBtn}
                 </button>
               </div>
 
@@ -122,7 +123,7 @@ export function LocalNerPanel({
                     }
                     className="h-3.5 w-3.5 accent-[#1B56B8]"
                   />
-                  <span>Personas</span>
+                  <span>{t.ner.catPerson}</span>
                 </label>
                 <label className="inline-flex cursor-pointer items-center gap-1.5">
                   <input
@@ -133,7 +134,7 @@ export function LocalNerPanel({
                     }
                     className="h-3.5 w-3.5 accent-[#1B56B8]"
                   />
-                  <span>Organizaciones</span>
+                  <span>{t.ner.catOrg}</span>
                 </label>
                 <label className="inline-flex cursor-pointer items-center gap-1.5">
                   <input
@@ -144,12 +145,12 @@ export function LocalNerPanel({
                     }
                     className="h-3.5 w-3.5 accent-[#1B56B8]"
                   />
-                  <span>Ubicaciones</span>
+                  <span>{t.ner.catLoc}</span>
                 </label>
 
                 <label className="inline-flex items-center gap-2 border-l border-[#D8E0EB] pl-3">
                   <span className="text-[#52627A]">
-                    Umbral: {Math.round(ner.minConfidence * 100)}%
+                    {t.ner.thresholdLabel(Math.round(ner.minConfidence * 100))}
                   </span>
                   <input
                     type="range"
@@ -158,7 +159,7 @@ export function LocalNerPanel({
                     step={0.05}
                     value={ner.minConfidence}
                     onChange={(e) => ner.setMinConfidence(Number(e.target.value))}
-                    aria-label="Umbral mínimo de confianza NER"
+                    aria-label={t.ner.thresholdAria}
                     className="w-24 accent-[#1B56B8]"
                   />
                 </label>
@@ -176,24 +177,22 @@ export function LocalNerPanel({
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#52627A]">
               <p>
-                Todo se ejecuta localmente mediante <code className="font-doc">onnxruntime-web</code>{' '}
-                con binarios WASM en <code className="font-doc">/ort/</code> (sin CDN). Los modelos
-                NER son probabilísticos: pueden omitir nombres poco frecuentes o marcar marcas/ciudades
-                comunes; revisa siempre las detecciones antes de redactar.
+                {t.ner.disclaimerBeforeCode1}
+                <code className="font-doc">onnxruntime-web</code>
+                {t.ner.disclaimerBetweenCodes}
+                <code className="font-doc">/ort/</code>
+                {t.ner.disclaimerAfterCode2}
               </p>
 
               {cachedModelFiles > 0 && (
                 <div className="flex shrink-0 items-center gap-2">
-                  <span>
-                    Caché offline de modelos: {cachedModelFiles}{' '}
-                    {cachedModelFiles === 1 ? 'archivo' : 'archivos'}
-                  </span>
+                  <span>{t.ner.offlineCacheCount(cachedModelFiles)}</span>
                   <button
                     type="button"
                     onClick={() => void onClearModelCache()}
                     className="rounded border border-[#D8E0EB] px-2 py-0.5 text-xs text-[#52627A] hover:border-[#B42318] hover:text-[#B42318]"
                   >
-                    Borrar caché offline
+                    {t.ner.clearOfflineCacheBtn}
                   </button>
                 </div>
               )}

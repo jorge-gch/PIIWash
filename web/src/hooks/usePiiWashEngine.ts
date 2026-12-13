@@ -6,6 +6,7 @@ import type {
   ExternalDetectionInput,
   FormatOptions,
   InputFormat,
+  TokenLocale,
   TransformMode,
   WasmDetection,
   WasmRehydrateResult,
@@ -24,6 +25,7 @@ export interface PiiWashEngineApi {
     text: string,
     approved: WasmDetection[],
     mode: TransformMode,
+    locale?: TokenLocale,
   ) => Promise<WasmTransformResult>;
   processFormat: (
     text: string,
@@ -54,6 +56,7 @@ export interface UsePiiWashEngineResult {
     text: string,
     approved: WasmDetection[],
     mode: TransformMode,
+    locale?: TokenLocale,
   ) => Promise<WasmTransformResult>;
   processFormat: (
     text: string,
@@ -132,8 +135,13 @@ export function usePiiWashEngine(injectedClient?: PiiWashEngineApi): UsePiiWashE
   );
 
   const applyReviewed = useCallback(
-    async (text: string, approved: WasmDetection[], mode: TransformMode) => {
-      const res = await runBusy((c) => c.applyReviewed(text, approved, mode));
+    async (
+      text: string,
+      approved: WasmDetection[],
+      mode: TransformMode,
+      locale?: TokenLocale,
+    ) => {
+      const res = await runBusy((c) => c.applyReviewed(text, approved, mode, locale));
       setStatus((prev) => ({
         version: prev?.version ?? '0.1.0',
         hasSession: res.has_session,

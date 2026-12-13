@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useI18n } from '../i18n/useI18n';
 import type { UseLocalNerResult } from '../hooks/useLocalNer';
 import type { UsePiiWashEngineResult } from '../hooks/usePiiWashEngine';
 import type {
@@ -15,7 +16,6 @@ import {
   categoryHighlightClass,
   downloadTextFile,
   extensionForFormat,
-  formatConfidenceLabel,
   inferFormatFromFilename,
 } from '../utils/files';
 import { AnnotatedPreview } from './AnnotatedPreview';
@@ -35,18 +35,6 @@ interface AnonymizeWorkspaceProps {
   onGoToRehydrate: () => void;
 }
 
-const SYNTHETIC_DEMO_TEXT =
-  'El cliente Juan Pérez tiene la cédula 1098765432 y su correo es juan.perez@example.com.\n' +
-  'Teléfono registrado: +57 300 000 0199. Tarjeta de prueba: 4111-1111-1111-1111.\n' +
-  'Acceso desde IP 192.0.2.42 (respaldo 2001:db8::42). Copia enviada a juan.perez@example.com.';
-
-const FORMAT_TABS: Array<{ id: InputFormat; label: string }> = [
-  { id: 'plain', label: 'Texto plano' },
-  { id: 'csv', label: 'CSV' },
-  { id: 'json', label: 'JSON' },
-  { id: 'log', label: 'Logs' },
-];
-
 export function AnonymizeWorkspace({
   engine,
   ner,
@@ -59,6 +47,7 @@ export function AnonymizeWorkspace({
   onChangeFormatOptions,
   onGoToRehydrate,
 }: AnonymizeWorkspaceProps) {
+  const { locale, t } = useI18n();
   const [inputText, setInputText] = useState('');
   const [loadedFileName, setLoadedFileName] = useState<string | null>(null);
   const [format, setFormat] = useState<InputFormat>('plain');
@@ -76,6 +65,15 @@ export function AnonymizeWorkspace({
   const [isDragging, setIsDragging] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const effectiveConfig: DetectorConfig = { ...config, token_locale: locale };
+
+  const formatTabs: Array<{ id: InputFormat; label: string }> = [
+    { id: 'plain', label: t.anonymize.formatPlain },
+    { id: 'csv', label: t.anonymize.formatCsv },
+    { id: 'json', label: t.anonymize.formatJson },
+    { id: 'log', label: t.anonymize.formatLog },
+  ];
 
   const currentMode: TransformMode =
     modeKind === 'reversible'
@@ -102,27 +100,28 @@ export function AnonymizeWorkspace({
       setLeftView('edit');
       setErrorMessage(null);
     } catch {
-      setErrorMessage('No se pudo leer el archivo seleccionado en tu equipo.');
+      setErrorMessage(t.anonymize.errReadFile);
     }
   };
 
   const handleLoadSyntheticDemo = () => {
-    const hasJuanRule = config.custom_rules.some(
-      (r) => r.kind === 'literal' && r.term.toLowerCase() === 'juan pérez',
+    const demoTerm = t.anonymize.demoPersonTerm;
+    const hasDemoRule = config.custom_rules.some(
+      (r) => r.kind === 'literal' && r.term.toLowerCase() === demoTerm.toLowerCase(),
     );
-    if (!hasJuanRule) {
+    if (!hasDemoRule) {
       const rule: CustomRule = {
         kind: 'literal',
-        name: 'demo_persona',
+        name: `demo_person_${locale}`,
         entity_type: 'person',
-        term: 'Juan Pérez',
+        term: demoTerm,
         case_sensitive: false,
       };
       onChangeConfig({ ...config, custom_rules: [...config.custom_rules, rule] });
     }
     setFormat('plain');
     setLoadedFileName(null);
-    setInputText(SYNTHETIC_DEMO_TEXT);
+    setInputText(t.anonymize.demoText);
     setDetections(null);
     setExcludedIds(new Set());
     setResult(null);
@@ -149,7 +148,7 @@ export function AnonymizeWorkspace({
 
   const handleAnalyze = async () => {
     if (!inputText.trim()) {
-      setErrorMessage('Introduce o carga contenido antes de analizar.');
+      setErrorMessage(t.anonymize.errEmptyAnalyze);
       return;
     }
     setErrorMessage(null);
@@ -157,15 +156,15 @@ export function AnonymizeWorkspace({
       let found: WasmDetection[];
       if (ner.enabled && ner.lifecycle === 'ready') {
         const nerRes = await ner.detect(inputText);
-        found = await engine.analyzeWithExternal(inputText, config, nerRes.detections);
+        found = await engine.analyzeWithExternal(inputText, effectiveConfig, nerRes.detections);
       } else {
-        found = await engine.analyze(inputText, config);
+        found = await engine.analyze(inputText, effectiveConfig);
       }
       setDetections(found);
       setExcludedIds(new Set());
       setLeftView('review');
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Error al analizar el texto.');
+      setErrorMessage(err instanceof Error ? err.message : t.anonymize.errAnalyzeFailed);
     }
   };
 
@@ -183,7 +182,7 @@ export function AnonymizeWorkspace({
 
   const handleApplyTransform = async () => {
     if (!inputText.trim()) {
-      setErrorMessage('Introduce o carga contenido antes de transformar.');
+      setErrorMessage(t.anonymize.errEmptyTransform);
       return;
     }
     setErrorMessage(null);
@@ -192,27 +191,31 @@ export function AnonymizeWorkspace({
     try {
       if (format === 'plain' && detections !== null) {
         const approved = detections.filter((d) => !excludedIds.has(d.id));
-        const res = await engine.applyReviewed(inputText, approved, currentMode);
+        const res = await engine.applyReviewed(inputText, approved, currentMode, locale);
         setResult(res);
       } else if (format === 'plain' && ner.enabled && ner.lifecycle === 'ready') {
         const nerRes = await ner.detect(inputText);
-        const merged = await engine.analyzeWithExternal(inputText, config, nerRes.detections);
+        const merged = await engine.analyzeWithExternal(
+          inputText,
+          effectiveConfig,
+          nerRes.detections,
+        );
         setDetections(merged);
         setExcludedIds(new Set());
-        const res = await engine.applyReviewed(inputText, merged, currentMode);
+        const res = await engine.applyReviewed(inputText, merged, currentMode, locale);
         setResult(res);
       } else {
         const res = await engine.processFormat(
           inputText,
           format,
           formatOptions,
-          config,
+          effectiveConfig,
           currentMode,
         );
         setResult(res);
       }
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'No se pudo procesar el documento.');
+      setErrorMessage(err instanceof Error ? err.message : t.anonymize.errTransformFailed);
     }
   };
 
@@ -223,14 +226,16 @@ export function AnonymizeWorkspace({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      setErrorMessage('El navegador bloqueó el acceso al portapapeles. Puedes copiar manualmente.');
+      setErrorMessage(t.anonymize.errClipboard);
     }
   };
 
   const handleDownloadResult = () => {
     if (!result) return;
     const ext = extensionForFormat(format);
-    const base = loadedFileName ? loadedFileName.replace(/\.[^.]+$/, '') : 'documento';
+    const base = loadedFileName
+      ? loadedFileName.replace(/\.[^.]+$/, '')
+      : t.anonymize.defaultDownloadBase;
     downloadTextFile(`${base}.piiwash.${ext}`, result.text);
   };
 
@@ -238,14 +243,31 @@ export function AnonymizeWorkspace({
     detections === null ? 0 : detections.filter((d) => !excludedIds.has(d.id)).length;
   const isIrreversible = modeKind === 'irreversible';
 
+  const primaryActionLabel =
+    format === 'plain'
+      ? detections !== null
+        ? isIrreversible
+          ? t.anonymize.redactSelected(approvedCount)
+          : t.anonymize.pseudonymizeSelected(approvedCount)
+        : isIrreversible
+          ? t.anonymize.applyIrreversible
+          : t.anonymize.pseudonymizeText
+      : isIrreversible
+        ? t.anonymize.redactFormat(format.toUpperCase())
+        : t.anonymize.pseudonymizeFormat(format.toUpperCase());
+
   return (
     <div className="flex flex-1 flex-col">
       {/* Toolbar strip */}
       <div className="border-b border-[#D8E0EB] bg-white/80">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-3 sm:px-8">
           <div className="flex flex-wrap items-center gap-3">
-            <div role="group" aria-label="Formato de entrada" className="inline-flex rounded-md border border-[#D8E0EB] bg-[#F5F7FA] p-0.5">
-              {FORMAT_TABS.map((tab) => (
+            <div
+              role="group"
+              aria-label={t.anonymize.formatGroupAria}
+              className="inline-flex rounded-md border border-[#D8E0EB] bg-[#F5F7FA] p-0.5"
+            >
+              {formatTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
@@ -268,7 +290,11 @@ export function AnonymizeWorkspace({
 
             <div className="h-4 w-px bg-[#D8E0EB]" aria-hidden="true" />
 
-            <div role="group" aria-label="Modo de privacidad" className="inline-flex rounded-md border border-[#D8E0EB] bg-[#F5F7FA] p-0.5">
+            <div
+              role="group"
+              aria-label={t.anonymize.modeGroupAria}
+              className="inline-flex rounded-md border border-[#D8E0EB] bg-[#F5F7FA] p-0.5"
+            >
               <button
                 type="button"
                 onClick={() => setModeKind('reversible')}
@@ -278,7 +304,7 @@ export function AnonymizeWorkspace({
                     : 'text-[#52627A] hover:text-[#132238]'
                 }`}
               >
-                Seudonimización reversible
+                {t.anonymize.modeReversible}
               </button>
               <button
                 type="button"
@@ -289,19 +315,19 @@ export function AnonymizeWorkspace({
                     : 'text-[#52627A] hover:text-[#132238]'
                 }`}
               >
-                Redacción irreversible
+                {t.anonymize.modeIrreversible}
               </button>
             </div>
 
             {isIrreversible && (
               <select
-                aria-label="Estilo de redacción irreversible"
+                aria-label={t.anonymize.irreversibleStyleAria}
                 value={irreversibleStyle}
                 onChange={(e) => setIrreversibleStyle(e.target.value as IrreversibleStyle)}
                 className="rounded border border-[#B42318]/40 bg-white px-2 py-1 text-xs text-[#132238]"
               >
-                <option value="category_tag">Por categoría ([CORREO])</option>
-                <option value="redacted">Uniforme ([REDACTADO])</option>
+                <option value="category_tag">{t.anonymize.styleCategory}</option>
+                <option value="redacted">{t.anonymize.styleRedacted}</option>
               </select>
             )}
           </div>
@@ -325,14 +351,14 @@ export function AnonymizeWorkspace({
               onClick={() => fileInputRef.current?.click()}
               className="rounded border border-[#D8E0EB] bg-white px-3 py-1.5 text-xs font-medium text-[#132238] hover:border-[#132238]"
             >
-              Cargar archivo local
+              {t.anonymize.loadLocalFile}
             </button>
             <button
               type="button"
               onClick={handleLoadSyntheticDemo}
               className="rounded border border-[#D8E0EB] bg-white px-3 py-1.5 text-xs font-medium text-[#52627A] hover:border-[#1B56B8] hover:text-[#1B56B8]"
             >
-              Cargar ejemplo sintético
+              {t.anonymize.loadDemo}
             </button>
           </div>
         </div>
@@ -345,8 +371,7 @@ export function AnonymizeWorkspace({
           className="border-b border-[#B42318]/25 bg-[#B42318]/5 px-5 py-2 text-xs text-[#7A1811] sm:px-8"
         >
           <div className="mx-auto max-w-7xl">
-            <strong>Modo irreversible activo:</strong> no se generará ni conservará ningún mapa de
-            sesión. Los valores originales no podrán recuperarse desde PIIWash.
+            <strong>{t.anonymize.irreversibleBannerTitle}</strong> {t.anonymize.irreversibleBannerBody}
           </div>
         </div>
       )}
@@ -355,7 +380,7 @@ export function AnonymizeWorkspace({
       <div className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 divide-y divide-[#D8E0EB] lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         {/* Left column: Input & Interactive Review */}
         <section
-          aria-label="Documento de entrada y revisión"
+          aria-label={t.anonymize.inputSectionAria}
           onDragOver={(e) => {
             e.preventDefault();
             setIsDragging(true);
@@ -376,12 +401,10 @@ export function AnonymizeWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-[#132238]">
-                Documento original
+                {t.anonymize.inputHeading}
                 {loadedFileName ? ` (${loadedFileName})` : ''}
               </h2>
-              <p className="text-xs text-[#52627A]">
-                Todo se procesa en tu navegador. Arrastra un archivo o pega tu contenido aquí.
-              </p>
+              <p className="text-xs text-[#52627A]">{t.anonymize.inputHint}</p>
             </div>
 
             {format === 'plain' && detections !== null && (
@@ -393,7 +416,7 @@ export function AnonymizeWorkspace({
                     leftView === 'edit' ? 'bg-[#132238] text-white' : 'text-[#52627A]'
                   }`}
                 >
-                  Editar texto
+                  {t.anonymize.editTextTab}
                 </button>
                 <button
                   type="button"
@@ -402,7 +425,7 @@ export function AnonymizeWorkspace({
                     leftView === 'review' ? 'bg-[#132238] text-white' : 'text-[#52627A]'
                   }`}
                 >
-                  Revisar ({approvedCount}/{detections.length})
+                  {t.anonymize.reviewTab(approvedCount, detections.length)}
                 </button>
               </div>
             )}
@@ -417,10 +440,10 @@ export function AnonymizeWorkspace({
             />
           ) : (
             <textarea
-              aria-label="Contenido original a anonimizar"
+              aria-label={t.anonymize.inputTextareaAria}
               value={inputText}
               onChange={(e) => handleInputChange(e.target.value)}
-              placeholder="Pega aquí texto, CSV, JSON o logs... Los datos nunca salen de este equipo."
+              placeholder={t.anonymize.inputPlaceholder}
               rows={11}
               className="doc-surface min-h-64 w-full resize-y rounded border border-[#D8E0EB] bg-white p-4 text-[13px] leading-relaxed text-[#132238] placeholder:text-[#52627A]/70 focus:border-[#1B56B8]"
             />
@@ -436,7 +459,7 @@ export function AnonymizeWorkspace({
                   disabled={!engine.isReady || engine.isBusy || !inputText.trim()}
                   className="rounded border border-[#132238] bg-white px-3.5 py-2 text-xs font-medium text-[#132238] hover:bg-[#132238] hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  Analizar y revisar
+                  {t.anonymize.analyzeAndReview}
                 </button>
               )}
               <button
@@ -449,17 +472,7 @@ export function AnonymizeWorkspace({
                     : 'bg-[#1B56B8] hover:bg-[#154596]'
                 }`}
               >
-                {format === 'plain'
-                  ? detections !== null
-                    ? isIrreversible
-                      ? `Redactar ${approvedCount} seleccionadas`
-                      : `Seudonimizar ${approvedCount} seleccionadas`
-                    : isIrreversible
-                      ? 'Aplicar redacción irreversible'
-                      : 'Seudonimizar texto'
-                  : isIrreversible
-                    ? `Redactar ${format.toUpperCase()}`
-                    : `Seudonimizar ${format.toUpperCase()}`}
+                {primaryActionLabel}
               </button>
             </div>
 
@@ -477,7 +490,7 @@ export function AnonymizeWorkspace({
                 }}
                 className="text-xs text-[#52627A] hover:text-[#B42318]"
               >
-                Vaciar entrada
+                {t.anonymize.clearInput}
               </button>
             )}
           </div>
@@ -492,16 +505,19 @@ export function AnonymizeWorkspace({
           )}
 
           {/* Quick custom person/entity term */}
-          <form onSubmit={handleAddQuickTerm} className="flex flex-wrap items-center gap-2 border-t border-[#D8E0EB] pt-3">
+          <form
+            onSubmit={handleAddQuickTerm}
+            className="flex flex-wrap items-center gap-2 border-t border-[#D8E0EB] pt-3"
+          >
             <label htmlFor="quick-term-input" className="text-xs font-medium text-[#52627A]">
-              Añadir nombre o término exacto:
+              {t.anonymize.quickTermLabel}
             </label>
             <input
               id="quick-term-input"
               type="text"
               value={quickTerm}
               onChange={(e) => setQuickTerm(e.target.value)}
-              placeholder="Ej. Juan Pérez o Proyecto Orion"
+              placeholder={t.anonymize.quickTermPlaceholder}
               className="min-w-48 flex-1 rounded border border-[#D8E0EB] bg-white px-2.5 py-1.5 text-xs text-[#132238]"
             />
             <button
@@ -509,7 +525,7 @@ export function AnonymizeWorkspace({
               disabled={!quickTerm.trim()}
               className="rounded border border-[#D8E0EB] bg-white px-3 py-1.5 text-xs font-medium text-[#132238] hover:border-[#1B56B8] hover:text-[#1B56B8] disabled:opacity-45"
             >
-              Añadir término
+              {t.anonymize.quickTermAdd}
             </button>
           </form>
 
@@ -518,7 +534,7 @@ export function AnonymizeWorkspace({
             <div className="space-y-2 border-t border-[#D8E0EB] pt-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-[#132238]">
-                  Detecciones encontradas ({approvedCount} activas de {detections.length})
+                  {t.anonymize.detectionsHeading(approvedCount, detections.length)}
                 </h3>
                 {detections.length > 0 && (
                   <button
@@ -532,23 +548,25 @@ export function AnonymizeWorkspace({
                     }
                     className="text-xs text-[#1B56B8] hover:underline"
                   >
-                    {excludedIds.size === detections.length ? 'Marcar todas' : 'Desmarcar todas'}
+                    {excludedIds.size === detections.length
+                      ? t.anonymize.selectAll
+                      : t.anonymize.deselectAll}
                   </button>
                 )}
               </div>
 
               {detections.length === 0 ? (
-                <p className="text-xs text-[#52627A]">
-                  No se detectaron patrones automáticos. Recuerda revisar manualmente nombres propios
-                  o datos de contexto antes de compartir.
-                </p>
+                <p className="text-xs text-[#52627A]">{t.anonymize.noDetectionsFound}</p>
               ) : (
                 <ul className="max-h-52 divide-y divide-[#D8E0EB]/70 overflow-y-auto rounded border border-[#D8E0EB] bg-white">
                   {detections.map((det) => {
                     const isExcluded = excludedIds.has(det.id);
                     const preview = inputText.slice(det.start_utf16, det.end_utf16);
                     return (
-                      <li key={det.id} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+                      <li
+                        key={det.id}
+                        className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                      >
                         <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                           <input
                             type="checkbox"
@@ -572,7 +590,7 @@ export function AnonymizeWorkspace({
                           </span>
                         </label>
                         <span className="shrink-0 text-[11px] text-[#52627A]">
-                          Confianza: {formatConfidenceLabel(det.confidence)}
+                          {t.anonymize.confidenceLabel(det.confidence)}
                         </span>
                       </li>
                     );
@@ -584,13 +602,14 @@ export function AnonymizeWorkspace({
         </section>
 
         {/* Right column: Protected output & statistics */}
-        <section aria-label="Resultado protegido y estadísticas" className="flex flex-col gap-4 px-5 py-5 sm:px-8">
+        <section
+          aria-label={t.anonymize.outputSectionAria}
+          className="flex flex-col gap-4 px-5 py-5 sm:px-8"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-[#132238]">Resultado protegido</h2>
-              <p className="text-xs text-[#52627A]">
-                Revisa este contenido antes de pegarlo en una herramienta de IA externa.
-              </p>
+              <h2 className="text-sm font-semibold text-[#132238]">{t.anonymize.outputHeading}</h2>
+              <p className="text-xs text-[#52627A]">{t.anonymize.outputHint}</p>
             </div>
 
             <div className="flex items-center gap-2">
@@ -600,7 +619,7 @@ export function AnonymizeWorkspace({
                 disabled={!result}
                 className="rounded border border-[#D8E0EB] bg-white px-3 py-1.5 text-xs font-medium text-[#132238] hover:border-[#1B56B8] hover:text-[#1B56B8] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {copied ? 'Resultado copiado' : 'Copiar resultado'}
+                {copied ? t.anonymize.resultCopied : t.anonymize.copyResult}
               </button>
               <button
                 type="button"
@@ -608,27 +627,27 @@ export function AnonymizeWorkspace({
                 disabled={!result}
                 className="rounded border border-[#D8E0EB] bg-white px-3 py-1.5 text-xs font-medium text-[#132238] hover:border-[#132238] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                Descargar archivo
+                {t.anonymize.downloadFile}
               </button>
             </div>
           </div>
 
           <pre
-            aria-label="Texto anonimizado"
+            aria-label={t.anonymize.outputPreAria}
             className="font-doc min-h-64 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded border border-[#D8E0EB] bg-white p-4 text-[13px] leading-relaxed text-[#132238]"
           >
             {result ? (
               result.text
             ) : (
               <span className="font-sans text-xs text-[#52627A]">
-                El resultado aparecerá aquí tras ejecutar la seudonimización o redacción.
+                {t.anonymize.outputEmptyPlaceholder}
               </span>
             )}
           </pre>
 
           {result && result.warnings.length > 0 && (
             <div className="rounded border border-amber-600/30 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              <p className="font-medium">Advertencias estructurales:</p>
+              <p className="font-medium">{t.anonymize.warningsHeading}</p>
               <ul className="mt-1 list-disc pl-4">
                 {result.warnings.map((w, idx) => (
                   <li key={idx}>{w}</li>
@@ -639,32 +658,32 @@ export function AnonymizeWorkspace({
 
           {/* Statistics panel */}
           <div className="rounded border border-[#D8E0EB] bg-white p-4">
-            <h3 className="text-xs font-semibold text-[#132238]">Estadísticas de detección</h3>
+            <h3 className="text-xs font-semibold text-[#132238]">{t.anonymize.statsHeading}</h3>
             {result ? (
               <div className="mt-3 space-y-3">
                 <div className="flex flex-wrap gap-6 text-xs">
                   <div>
-                    <span className="block text-[#52627A]">Reemplazos aplicados</span>
+                    <span className="block text-[#52627A]">{t.anonymize.statsReplacements}</span>
                     <span className="text-lg font-semibold text-[#132238]">
                       {result.stats.total_replacements}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[#52627A]">Entidades únicas</span>
+                    <span className="block text-[#52627A]">{t.anonymize.statsUnique}</span>
                     <span className="text-lg font-semibold text-[#132238]">
                       {result.stats.unique_entities}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[#52627A]">Estado reversible</span>
+                    <span className="block text-[#52627A]">{t.anonymize.statsReversibleState}</span>
                     <span
                       className={`text-sm font-semibold ${
                         result.has_session ? 'text-[#1B56B8]' : 'text-[#B42318]'
                       }`}
                     >
                       {result.has_session
-                        ? `Mapa en memoria (${result.session_entry_count})`
-                        : 'Sin mapa (irreversible)'}
+                        ? t.anonymize.statsSessionActive(result.session_entry_count)
+                        : t.anonymize.statsNoSession}
                     </span>
                   </div>
                 </div>
@@ -687,32 +706,24 @@ export function AnonymizeWorkspace({
 
                 {result.has_session && (
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D8E0EB] pt-3 text-xs">
-                    <span className="text-[#52627A]">
-                      Cuando recibas respuesta del LLM, restaura los valores originales en la
-                      pestaña de rehidratación.
-                    </span>
+                    <span className="text-[#52627A]">{t.anonymize.statsGoToRehydrateHint}</span>
                     <button
                       type="button"
                       onClick={onGoToRehydrate}
                       className="font-medium text-[#1B56B8] hover:underline"
                     >
-                      Ir a Rehidratar
+                      {t.anonymize.statsGoToRehydrateBtn}
                     </button>
                   </div>
                 )}
               </div>
             ) : (
-              <p className="mt-2 text-xs text-[#52627A]">
-                Aún no se ha procesado ningún documento en esta vista.
-              </p>
+              <p className="mt-2 text-xs text-[#52627A]">{t.anonymize.statsEmpty}</p>
             )}
           </div>
 
           <p className="text-xs leading-relaxed text-[#52627A]">
-            <strong>Nota de privacidad:</strong> la detección automática basada en patrones reduce
-            la exposición de datos, pero no garantiza anonimización absoluta (pueden quedar nombres
-            propios no declarados o cuasi-identificadores contextuales). Revisa siempre el resultado
-            antes de compartirlo.
+            <strong>{t.anonymize.privacyNoteTitle}</strong> {t.anonymize.privacyNoteBody}
           </p>
         </section>
       </div>
@@ -728,7 +739,7 @@ export function AnonymizeWorkspace({
 
       {/* Collapsible privacy and format configuration */}
       <PrivacySettingsPanel
-        config={config}
+        config={effectiveConfig}
         onChangeConfig={onChangeConfig}
         format={format}
         formatOptions={formatOptions}

@@ -73,7 +73,7 @@ describe('Web security and privacy guarantees', () => {
     const localSetSpy = vi.spyOn(Storage.prototype, 'setItem');
 
     const engine = createSilentMockEngine();
-    render(<App engineClient={engine} />);
+    render(<App engineClient={engine} initialLocale="es" />);
 
     await waitFor(() => expect(engine.init).toHaveBeenCalled());
 

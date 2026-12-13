@@ -44,7 +44,10 @@ When you receive the LLM's response referencing those tokens (`[PERSONA_1]`, `[D
   - Mixed logs (`key=value` and JSONL/NDJSON with safe plain-text fallback on corrupted JSON lines).
 - **Strict separation of privacy modes:**
   - **Reversible pseudonymization:** consistent, collision-free tokens with single-pass rehydration and explicit reporting of unknown or unused tokens.
-  - **Irreversible redaction:** never generates or retains a session map; emits non-numbered category tags (`[CORREO]`) to prevent co-occurrence linkability, or uniform `[REDACTADO]` markers.
+  - **Irreversible redaction:** never generates or retains a session map; emits non-numbered category tags (`[CORREO]` / `[EMAIL]`) to prevent co-occurrence linkability, or uniform `[REDACTADO]` / `[REDACTED]` markers.
+- **Bilingual Spanish / English (ES / EN) support:**
+  - Live **ES / EN** language switcher in the Web App (auto-detected from `navigator.language`, stored strictly in memory with zero `localStorage` writes) that synchronizes both interface copy and generated token prefixes (`[PERSONA_1]` / `[CORREO_1]` vs. `[PERSON_1]` / `[EMAIL_1]`).
+  - CLI `--lang <es|en>` (alias `--token-locale`, default `es`) for matching token prefixes in terminal pipelines.
 - **Portable encrypted session maps (`.piiwash.enc`):** authenticated local encryption using **Argon2id + XChaCha20-Poly1305** with AAD header binding. Maps exported by the CLI can be decrypted in the Web App and vice versa.
 - **Human-in-the-loop review before sharing:** interactive UTF-16 highlighting in the Web App (toggle false positives off before applying) and `piiwash inspect` in the CLI (auditing detections without printing raw PII).
 
@@ -110,6 +113,10 @@ echo "El cliente Juan Pérez tiene la cédula 1098765432 y su correo es juan@exa
 
 # 5. Irreversible redaction on a CSV (no session map generated)
 piiwash wash -i fixtures/sample.csv -o washed.csv --irreversible
+
+# 6. Generate English token prefixes ([PERSON_1], [EMAIL_1], [DOCUMENT_1], [REDACTED])
+echo "Customer Jane Doe (jane.doe@example.com)" \
+  | piiwash wash --quiet --lang en --term "Jane Doe"
 ```
 
 See the complete command reference, flags, and exit codes in [docs/cli.md](docs/cli.md).

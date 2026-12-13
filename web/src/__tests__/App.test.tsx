@@ -96,7 +96,7 @@ describe('PIIWash Web App', () => {
       configurable: true,
     });
 
-    render(<App engineClient={engine} />);
+    render(<App engineClient={engine} initialLocale="es" />);
 
     await waitFor(() => {
       expect(screen.getByText(/Motor local WebAssembly v0.1.0/i)).toBeInTheDocument();
@@ -133,6 +133,7 @@ describe('PIIWash Web App', () => {
       sampleInput,
       [detections[0]],
       { mode: 'reversible' },
+      'es',
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Copiar resultado/i }));
@@ -152,7 +153,7 @@ describe('PIIWash Web App', () => {
       session_entry_count: 0,
     });
 
-    render(<App engineClient={engine} />);
+    render(<App engineClient={engine} initialLocale="es" />);
     await waitFor(() => expect(engine.init).toHaveBeenCalled());
 
     fireEvent.click(screen.getByRole('button', { name: /Redacción irreversible/i }));
@@ -184,7 +185,7 @@ describe('PIIWash Web App', () => {
       unused_session_tokens: ['[DOCUMENTO_1]'],
     });
 
-    render(<App engineClient={engine} />);
+    render(<App engineClient={engine} initialLocale="es" />);
     await waitFor(() => expect(screen.getByText(/Sesión en memoria: 2 entidades/i)).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('tab', { name: /Rehidratar/i }));
@@ -257,7 +258,7 @@ describe('PIIWash Web App', () => {
     ];
     vi.mocked(engine.analyzeWithExternal).mockResolvedValue(mergedDetections);
 
-    render(<App engineClient={engine} nerClient={ner} />);
+    render(<App engineClient={engine} nerClient={ner} initialLocale="es" />);
     await waitFor(() => expect(engine.init).toHaveBeenCalled());
 
     // Opt into local NER and load model from /models/ner
@@ -296,7 +297,7 @@ describe('PIIWash Web App', () => {
 
   it('displays offline indicator and PWA install action when browser fires offline/beforeinstallprompt', async () => {
     const engine = createMockEngine();
-    render(<App engineClient={engine} />);
+    render(<App engineClient={engine} initialLocale="es" />);
     await waitFor(() => expect(engine.init).toHaveBeenCalled());
 
     // Trigger offline event
