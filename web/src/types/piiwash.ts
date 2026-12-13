@@ -125,6 +125,14 @@ export interface EngineStatus {
   sessionEntryCount: number;
 }
 
+export interface WasmRulePackResult {
+  format: string;
+  name: string;
+  description: string | null;
+  pack_rule_count: number;
+  config: DetectorConfig;
+}
+
 export type WorkerRequestBody =
   | { type: 'init' }
   | { type: 'analyze'; text: string; config: DetectorConfig }
@@ -152,7 +160,14 @@ export type WorkerRequestBody =
   | { type: 'rehydrate'; text: string }
   | { type: 'exportEncryptedSession'; passphrase: string }
   | { type: 'importEncryptedSession'; envelopeJson: string; passphrase: string }
-  | { type: 'clearSession' };
+  | { type: 'clearSession' }
+  | { type: 'parseRulePack'; json: string; baseConfig: DetectorConfig }
+  | {
+      type: 'exportRulePack';
+      name: string;
+      description?: string;
+      config: DetectorConfig;
+    };
 
 export type WorkerRequest = WorkerRequestBody & { id: number };
 

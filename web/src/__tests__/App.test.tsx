@@ -48,6 +48,36 @@ function createMockEngine(initialStatus?: Partial<EngineStatus>): PiiWashEngineA
       hasSession: false,
       sessionEntryCount: 0,
     }),
+    parseRulePack: vi.fn().mockResolvedValue({
+      format: 'piiwash-rules-v1',
+      name: 'Support Team Synthetic Preset',
+      description: null,
+      pack_rule_count: 2,
+      config: {
+        email: true,
+        phone: true,
+        document_id: true,
+        credit_card: true,
+        ip_address: true,
+        token_locale: 'es',
+        custom_rules: [
+          {
+            kind: 'regex',
+            name: 'support_ticket',
+            entity_type: { custom: 'TICKET' },
+            pattern: '\\b(?:CASE|SUP)-\\d{4,8}\\b',
+          },
+          {
+            kind: 'literal',
+            name: 'internal_project',
+            entity_type: 'organization',
+            term: 'Project Orion',
+            case_sensitive: false,
+          },
+        ],
+      },
+    }),
+    exportRulePack: vi.fn().mockResolvedValue('{"format":"piiwash-rules-v1","name":"Exported"}'),
     dispose: vi.fn(),
   };
 }
@@ -319,5 +349,22 @@ describe('PIIWash Web App', () => {
     await waitFor(() => {
       expect(promptMock).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('loads and applies a Team Rule Pack preset inside PrivacySettingsPanel via WASM', async () => {
+    const engine = createMockEngine();
+    render(<App engineClient={engine} initialLocale="es" />);
+    await waitFor(() => expect(engine.init).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: /Configuración de detectores/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Cargar preset de ejemplo/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Paquete aplicado: Support Team Synthetic Preset \(2 reglas propias\)/i),
+      ).toBeInTheDocument();
+    });
+    expect(engine.parseRulePack).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Regex support_ticket/i)).toBeInTheDocument();
   });
 });

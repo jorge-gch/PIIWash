@@ -744,6 +744,14 @@ export function AnonymizeWorkspace({
         format={format}
         formatOptions={formatOptions}
         onChangeFormatOptions={onChangeFormatOptions}
+        onImportRulePack={async (json) => {
+          const parsed = await engine.parseRulePack(json, effectiveConfig);
+          onChangeConfig(parsed.config);
+          return parsed;
+        }}
+        onExportRulePack={(name, description) =>
+          engine.exportRulePack(name, effectiveConfig, description)
+        }
       />
     </div>
   );

@@ -1,10 +1,16 @@
 /// <reference lib="webworker" />
 
-import initWasm, { PiiWashSession, core_version } from '../wasm/pkg/piiwash_wasm';
+import initWasm, {
+  PiiWashSession,
+  core_version,
+  export_rule_pack,
+  parse_rule_pack,
+} from '../wasm/pkg/piiwash_wasm';
 import type {
   EngineStatus,
   WasmDetection,
   WasmRehydrateResult,
+  WasmRulePackResult,
   WasmTransformResult,
   WorkerRequest,
   WorkerResponse,
@@ -77,6 +83,10 @@ async function handleRequest(req: WorkerRequest): Promise<unknown> {
       };
       return status;
     }
+    case 'parseRulePack':
+      return parse_rule_pack(req.json, req.baseConfig) as WasmRulePackResult;
+    case 'exportRulePack':
+      return export_rule_pack(req.name, req.description ?? undefined, req.config);
   }
 }
 

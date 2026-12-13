@@ -44,6 +44,22 @@ function createSilentMockEngine(): PiiWashEngineApi {
       hasSession: false,
       sessionEntryCount: 0,
     }),
+    parseRulePack: vi.fn().mockResolvedValue({
+      format: 'piiwash-rules-v1',
+      name: 'Test',
+      description: null,
+      pack_rule_count: 0,
+      config: {
+        email: true,
+        phone: true,
+        document_id: true,
+        credit_card: true,
+        ip_address: true,
+        token_locale: 'es',
+        custom_rules: [],
+      },
+    }),
+    exportRulePack: vi.fn().mockResolvedValue('{}'),
     dispose: vi.fn(),
   };
 }

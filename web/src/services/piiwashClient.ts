@@ -8,6 +8,7 @@ import type {
   TransformMode,
   WasmDetection,
   WasmRehydrateResult,
+  WasmRulePackResult,
   WasmTransformResult,
   WorkerRequest,
   WorkerRequestBody,
@@ -126,6 +127,18 @@ export class PiiWashWorkerClient {
 
   clearSession(): Promise<EngineStatus> {
     return this.call<EngineStatus>({ type: 'clearSession' });
+  }
+
+  parseRulePack(json: string, baseConfig: DetectorConfig): Promise<WasmRulePackResult> {
+    return this.call<WasmRulePackResult>({ type: 'parseRulePack', json, baseConfig });
+  }
+
+  exportRulePack(
+    name: string,
+    config: DetectorConfig,
+    description?: string,
+  ): Promise<string> {
+    return this.call<string>({ type: 'exportRulePack', name, description, config });
   }
 
   dispose(): void {

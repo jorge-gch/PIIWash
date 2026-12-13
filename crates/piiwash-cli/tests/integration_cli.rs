@@ -313,3 +313,103 @@ fn malformed_json_error_never_leaks_sensitive_input() {
     assert!(stderr.contains("malformed JSON"));
     assert!(!stderr.contains("privado@example.com"));
 }
+
+#[test]
+fn rules_validate_export_and_wash_rules_file_work_end_to_end() {
+    let pack_path = fixture_path("rule-packs/support-team.piiwash-rules.json");
+
+    // 1. Validate synthetic fixture rule pack
+    let Ok(val_out) = Command::new(BIN)
+        .args(["rules", "validate", "-i", &pack_path.to_string_lossy()])
+        .output()
+    else {
+        panic!("failed to run rules validate");
+    };
+    assert!(
+        val_out.status.success(),
+        "rules validate failed: {}",
+        String::from_utf8_lossy(&val_out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&val_out.stdout).contains("Valid rule pack"));
+
+    // 2. Reject invalid rule pack on stdin
+    let bad_val = run_with_stdin(
+        &["rules", "validate"],
+        r#"{"format":"wrong","name":"Bad","detectors":{}}"#,
+    );
+    assert!(!bad_val.status.success());
+
+    // 3. Run wash with --rules-file (inherits pack token_locale="en" + custom rules)
+    let input = "Project Orion opened CASE-123456 for ACC-AB12CD34 (ana@example.com).";
+    let wash_pack = run_with_stdin(
+        &[
+            "wash",
+            "--quiet",
+            "--rules-file",
+            &pack_path.to_string_lossy(),
+        ],
+        input,
+    );
+    assert!(wash_pack.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&wash_pack.stdout),
+        "[ORGANIZATION_1] opened [TICKET_1] for [ACCOUNT_1] ([EMAIL_1])."
+    );
+
+    // 4. Explicit --lang es overrides the pack's token_locale
+    let wash_es = run_with_stdin(
+        &[
+            "wash",
+            "--quiet",
+            "--rules-file",
+            &pack_path.to_string_lossy(),
+            "--lang",
+            "es",
+        ],
+        input,
+    );
+    assert!(wash_es.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&wash_es.stdout),
+        "[ORGANIZACION_1] opened [TICKET_1] for [ACCOUNT_1] ([CORREO_1])."
+    );
+
+    // 5. Export a new pack from CLI flags, then validate and use it
+    let tmp = TempDir::new("rules_export");
+    let exported_path = tmp.path.join("custom.piiwash-rules.json");
+    let Ok(exp_out) = Command::new(BIN)
+        .args([
+            "rules",
+            "export",
+            "--name",
+            "Ops Preset",
+            "--lang",
+            "en",
+            "--disable",
+            "phone",
+            "--regex",
+            "OPS=OPS-\\d{4}",
+            "-o",
+            &exported_path.to_string_lossy(),
+        ])
+        .output()
+    else {
+        panic!("failed to run rules export");
+    };
+    assert!(exp_out.status.success());
+
+    let wash_exported = run_with_stdin(
+        &[
+            "wash",
+            "--quiet",
+            "--rules-file",
+            &exported_path.to_string_lossy(),
+        ],
+        "OPS-9001 call +57 300 123 4567 or ana@example.com",
+    );
+    assert!(wash_exported.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&wash_exported.stdout),
+        "[OPS_1] call +57 300 123 4567 or [EMAIL_1]"
+    );
+}

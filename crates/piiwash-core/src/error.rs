@@ -86,6 +86,13 @@ pub enum PiiWashError {
         /// 1-based column number of the JSON syntax error.
         column: usize,
     },
+
+    /// A `.piiwash-rules.json` team rule pack is malformed, unsupported, or violates safety limits.
+    #[error("invalid rule pack: {reason}")]
+    InvalidRulePack {
+        /// Static, non-sensitive description of why the rule pack was rejected.
+        reason: String,
+    },
 }
 
 fn format_optional_line(line: Option<u64>) -> String {

@@ -136,6 +136,16 @@ export interface Messages {
     csvPipe: string;
     csvHasHeaders: string;
     jsonPretty: string;
+    rulePackHeading: string;
+    rulePackHint: string;
+    importPackBtn: string;
+    exportPackBtn: string;
+    loadSamplePackBtn: string;
+    packLoadedStatus: (name: string, ruleCount: number) => string;
+    packExportedStatus: string;
+    packErrorPrefix: string;
+    defaultExportPackName: string;
+    defaultExportPackDesc: string;
   };
   ner: {
     sectionAria: string;
@@ -369,6 +379,18 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       csvPipe: 'Barra vertical (|)',
       csvHasHeaders: 'Primera fila es encabezado (sin redactar)',
       jsonPretty: 'Formatear salida con sangría legible',
+      rulePackHeading: 'Paquetes de reglas de equipo (.piiwash-rules.json)',
+      rulePackHint:
+        'Comparte configuraciones y reglas validadas entre CLI, Web App y Extensión sin almacenar nada en el navegador.',
+      importPackBtn: 'Importar paquete',
+      exportPackBtn: 'Exportar paquete',
+      loadSamplePackBtn: 'Cargar preset de ejemplo',
+      packLoadedStatus: (name, count) =>
+        `Paquete aplicado: ${name} (${count} ${count === 1 ? 'regla propia' : 'reglas propias'}).`,
+      packExportedStatus: 'Paquete .piiwash-rules.json exportado localmente.',
+      packErrorPrefix: 'No se pudo procesar el paquete de reglas:',
+      defaultExportPackName: 'Paquete de Equipo PIIWash',
+      defaultExportPackDesc: 'Exportado localmente desde PIIWash Web App',
     },
     ner: {
       sectionAria: 'Detección neuronal local NER con ONNX Runtime Web',
@@ -614,6 +636,18 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       csvPipe: 'Pipe (|)',
       csvHasHeaders: 'First row is header (keep unredacted)',
       jsonPretty: 'Format output with readable indentation',
+      rulePackHeading: 'Team Rule Packs (.piiwash-rules.json)',
+      rulePackHint:
+        'Share validated detector policies and custom rules across CLI, Web App, and Browser Extension with zero browser storage.',
+      importPackBtn: 'Import pack',
+      exportPackBtn: 'Export pack',
+      loadSamplePackBtn: 'Load sample preset',
+      packLoadedStatus: (name, count) =>
+        `Rule pack applied: ${name} (${count} custom ${count === 1 ? 'rule' : 'rules'}).`,
+      packExportedStatus: 'Exported .piiwash-rules.json locally.',
+      packErrorPrefix: 'Could not process rule pack:',
+      defaultExportPackName: 'PIIWash Team Rule Pack',
+      defaultExportPackDesc: 'Exported locally from PIIWash Web App',
     },
     ner: {
       sectionAria: 'Local neural NER detection via ONNX Runtime Web',

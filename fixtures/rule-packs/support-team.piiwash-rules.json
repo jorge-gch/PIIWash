@@ -1,0 +1,38 @@
+{
+  "format": "piiwash-rules-v1",
+  "name": "Support Team Synthetic Preset",
+  "description": "Masks standard PII alongside synthetic internal ticket IDs, account codes, and project codenames.",
+  "detectors": {
+    "email": true,
+    "phone": true,
+    "document_id": true,
+    "credit_card": true,
+    "ip_address": true,
+    "token_locale": "en",
+    "custom_rules": [
+      {
+        "kind": "regex",
+        "name": "support_ticket",
+        "entity_type": {
+          "custom": "TICKET"
+        },
+        "pattern": "\\b(?:CASE|SUP)-\\d{4,8}\\b"
+      },
+      {
+        "kind": "regex",
+        "name": "account_id",
+        "entity_type": {
+          "custom": "ACCOUNT"
+        },
+        "pattern": "\\bACC-[A-Z0-9]{6,10}\\b"
+      },
+      {
+        "kind": "literal",
+        "name": "internal_project",
+        "entity_type": "organization",
+        "term": "Project Orion",
+        "case_sensitive": false
+      }
+    ]
+  }
+}

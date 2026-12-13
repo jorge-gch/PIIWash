@@ -10,6 +10,7 @@ import type {
   TransformMode,
   WasmDetection,
   WasmRehydrateResult,
+  WasmRulePackResult,
   WasmTransformResult,
 } from '../types/piiwash';
 
@@ -38,6 +39,12 @@ export interface PiiWashEngineApi {
   exportEncryptedSession: (passphrase: string) => Promise<string>;
   importEncryptedSession: (envelopeJson: string, passphrase: string) => Promise<EngineStatus>;
   clearSession: () => Promise<EngineStatus>;
+  parseRulePack: (json: string, baseConfig: DetectorConfig) => Promise<WasmRulePackResult>;
+  exportRulePack: (
+    name: string,
+    config: DetectorConfig,
+    description?: string,
+  ) => Promise<string>;
   dispose: () => void;
 }
 
@@ -69,6 +76,12 @@ export interface UsePiiWashEngineResult {
   exportEncryptedSession: (passphrase: string) => Promise<string>;
   importEncryptedSession: (envelopeJson: string, passphrase: string) => Promise<EngineStatus>;
   clearSession: () => Promise<EngineStatus>;
+  parseRulePack: (json: string, baseConfig: DetectorConfig) => Promise<WasmRulePackResult>;
+  exportRulePack: (
+    name: string,
+    config: DetectorConfig,
+    description?: string,
+  ) => Promise<string>;
 }
 
 export function usePiiWashEngine(injectedClient?: PiiWashEngineApi): UsePiiWashEngineResult {
@@ -196,6 +209,18 @@ export function usePiiWashEngine(injectedClient?: PiiWashEngineApi): UsePiiWashE
     return nextStatus;
   }, [runBusy]);
 
+  const parseRulePack = useCallback(
+    (json: string, baseConfig: DetectorConfig) =>
+      runBusy((c) => c.parseRulePack(json, baseConfig)),
+    [runBusy],
+  );
+
+  const exportRulePack = useCallback(
+    (name: string, config: DetectorConfig, description?: string) =>
+      runBusy((c) => c.exportRulePack(name, config, description)),
+    [runBusy],
+  );
+
   return {
     status,
     isReady: status !== null && initError === null,
@@ -209,5 +234,7 @@ export function usePiiWashEngine(injectedClient?: PiiWashEngineApi): UsePiiWashE
     exportEncryptedSession,
     importEncryptedSession,
     clearSession,
+    parseRulePack,
+    exportRulePack,
   };
 }

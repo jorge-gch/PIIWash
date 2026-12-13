@@ -9,8 +9,8 @@ mod utf16;
 
 use piiwash_core::{
     AnonymizationStats, Confidence, Detection, DetectorConfig, Engine, EntityType, FormatOptions,
-    InputFormat, SessionMap, Span, TokenLocale, TransformMode, apply_detections_with_locale,
-    decrypt_session, encrypt_session, rehydrate,
+    InputFormat, RulePack, SessionMap, Span, TokenLocale, TransformMode,
+    apply_detections_with_locale, decrypt_session, encrypt_session, rehydrate,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -84,11 +84,51 @@ pub struct WasmRehydrateResult {
     pub unused_session_tokens: Vec<String>,
 }
 
+/// Parsed and merged team rule pack metadata + resulting [`DetectorConfig`] returned to JS.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WasmRulePackResult {
+    /// Format identifier (e.g. `"piiwash-rules-v1"`).
+    pub format: String,
+    /// Human-readable rule pack name.
+    pub name: String,
+    /// Optional human-readable description.
+    pub description: Option<String>,
+    /// Number of custom rules defined inside the imported pack.
+    pub pack_rule_count: usize,
+    /// Resulting validated [`DetectorConfig`] after applying the pack onto the base config.
+    pub config: DetectorConfig,
+}
+
 /// Returns the core engine semantic version exposed through the WASM adapter.
 #[wasm_bindgen]
 #[must_use]
 pub fn core_version() -> String {
     piiwash_core::version().to_owned()
+}
+
+/// Parses and validates a `.piiwash-rules.json` Team Rule Pack and merges it onto `base_config_js`.
+///
+/// # Errors
+/// Returns a sanitized JS string error if the rule pack fails format, size, or regex validation.
+#[wasm_bindgen]
+pub fn parse_rule_pack(json: &str, base_config_js: JsValue) -> Result<JsValue, JsValue> {
+    let base = parse_detector_config(base_config_js)?;
+    let result = parse_rule_pack_internal(json, base).map_err(js_err)?;
+    serde_wasm_bindgen::to_value(&result).map_err(|_| js_err("failed to serialize rule pack"))
+}
+
+/// Validates and serializes a [`DetectorConfig`] into a portable `.piiwash-rules.json` document.
+///
+/// # Errors
+/// Returns a sanitized JS string error if metadata or custom rules fail validation.
+#[wasm_bindgen]
+pub fn export_rule_pack(
+    name: &str,
+    description: Option<String>,
+    config_js: JsValue,
+) -> Result<String, JsValue> {
+    let config = parse_detector_config(config_js)?;
+    export_rule_pack_internal(name, description, &config).map_err(js_err)
 }
 
 /// Stateful WASM controller holding the active reversible [`SessionMap`] in WASM memory.
@@ -440,6 +480,34 @@ fn parse_token_locale(val: JsValue) -> Result<TokenLocale, JsValue> {
     serde_wasm_bindgen::from_value(val).map_err(|_| js_err("invalid token locale"))
 }
 
+fn parse_rule_pack_internal(
+    json: &str,
+    mut base: DetectorConfig,
+) -> Result<WasmRulePackResult, String> {
+    let pack = RulePack::from_json_str(json).map_err(|e| e.to_string())?;
+    let pack_rule_count = pack.detectors.custom_rules.len();
+    pack.apply_to(&mut base);
+    // Validate the resulting merged configuration too.
+    let _ = Engine::new(&base).map_err(|e| e.to_string())?;
+    Ok(WasmRulePackResult {
+        format: pack.format,
+        name: pack.name,
+        description: pack.description,
+        pack_rule_count,
+        config: base,
+    })
+}
+
+fn export_rule_pack_internal(
+    name: &str,
+    description: Option<String>,
+    config: &DetectorConfig,
+) -> Result<String, String> {
+    let pack =
+        RulePack::from_detector_config(name, description, config).map_err(|e| e.to_string())?;
+    pack.to_json_pretty().map_err(|e| e.to_string())
+}
+
 fn js_err(message: impl Into<String>) -> JsValue {
     JsValue::from_str(&message.into())
 }
@@ -643,5 +711,31 @@ mod tests {
             detector_id: "ner.onnx".to_owned(),
         }];
         assert!(analyze_with_external_internal(text, &cfg, bad).is_err());
+    }
+
+    #[test]
+    fn rule_pack_parse_and_export_round_trip() {
+        let fixture = include_str!("../../../fixtures/rule-packs/support-team.piiwash-rules.json");
+        let Ok(parsed) = parse_rule_pack_internal(fixture, DetectorConfig::default()) else {
+            panic!("fixture rule pack should parse");
+        };
+        assert_eq!(parsed.format, "piiwash-rules-v1");
+        assert_eq!(parsed.pack_rule_count, 3);
+        assert_eq!(parsed.config.token_locale, TokenLocale::En);
+
+        let Ok(exported) = export_rule_pack_internal(
+            "Re-exported Pack",
+            Some("Synthetic test".to_owned()),
+            &parsed.config,
+        ) else {
+            panic!("export should succeed");
+        };
+        let Ok(reparsed) = parse_rule_pack_internal(&exported, DetectorConfig::default()) else {
+            panic!("re-exported pack should parse");
+        };
+        assert_eq!(reparsed.config, parsed.config);
+        assert!(
+            parse_rule_pack_internal(r#"{"format":"bad"}"#, DetectorConfig::default()).is_err()
+        );
     }
 }

@@ -2,4 +2,5 @@
 
 pub mod inspect;
 pub mod rehydrate;
+pub mod rules;
 pub mod wash;

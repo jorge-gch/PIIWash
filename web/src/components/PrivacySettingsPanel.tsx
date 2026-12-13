@@ -1,6 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useI18n } from '../i18n/useI18n';
-import type { CustomRule, DetectorConfig, FormatOptions, InputFormat } from '../types/piiwash';
+import type {
+  CustomRule,
+  DetectorConfig,
+  FormatOptions,
+  InputFormat,
+  WasmRulePackResult,
+} from '../types/piiwash';
+import { downloadTextFile } from '../utils/files';
 
 interface PrivacySettingsPanelProps {
   config: DetectorConfig;
@@ -8,7 +15,36 @@ interface PrivacySettingsPanelProps {
   format: InputFormat;
   formatOptions: FormatOptions;
   onChangeFormatOptions: (next: FormatOptions) => void;
+  onImportRulePack?: (json: string) => Promise<WasmRulePackResult>;
+  onExportRulePack?: (name: string, description?: string) => Promise<string>;
 }
+
+const SAMPLE_TEAM_RULE_PACK_JSON = JSON.stringify(
+  {
+    format: 'piiwash-rules-v1',
+    name: 'Support Team Synthetic Preset',
+    description: 'Synthetic ticket IDs, account codes, and internal project codename.',
+    detectors: {
+      custom_rules: [
+        {
+          kind: 'regex',
+          name: 'support_ticket',
+          entity_type: { custom: 'TICKET' },
+          pattern: '\\b(?:CASE|SUP)-\\d{4,8}\\b',
+        },
+        {
+          kind: 'literal',
+          name: 'internal_project',
+          entity_type: 'organization',
+          term: 'Project Orion',
+          case_sensitive: false,
+        },
+      ],
+    },
+  },
+  null,
+  2,
+);
 
 const BUILTIN_DETECTOR_KEYS: Array<
   keyof Pick<DetectorConfig, 'email' | 'phone' | 'document_id' | 'credit_card' | 'ip_address'>
@@ -20,12 +56,57 @@ export function PrivacySettingsPanel({
   format,
   formatOptions,
   onChangeFormatOptions,
+  onImportRulePack,
+  onExportRulePack,
 }: PrivacySettingsPanelProps) {
   const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
   const [regexLabel, setRegexLabel] = useState('');
   const [regexPattern, setRegexPattern] = useState('');
   const [regexError, setRegexError] = useState<string | null>(null);
+  const [packStatus, setPackStatus] = useState<string | null>(null);
+  const [packError, setPackError] = useState<string | null>(null);
+  const packInputRef = useRef<HTMLInputElement | null>(null);
+
+  const applyRulePackJson = async (json: string) => {
+    if (!onImportRulePack) return;
+    setPackError(null);
+    setPackStatus(null);
+    try {
+      const parsed = await onImportRulePack(json);
+      setPackStatus(t.settings.packLoadedStatus(parsed.name, parsed.pack_rule_count));
+    } catch (err: unknown) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setPackError(`${t.settings.packErrorPrefix} ${detail}`);
+    }
+  };
+
+  const handleImportPackFile = async (file: File) => {
+    try {
+      const json = await file.text();
+      await applyRulePackJson(json);
+    } catch (err: unknown) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setPackError(`${t.settings.packErrorPrefix} ${detail}`);
+    }
+  };
+
+  const handleExportPack = async () => {
+    if (!onExportRulePack) return;
+    setPackError(null);
+    setPackStatus(null);
+    try {
+      const json = await onExportRulePack(
+        t.settings.defaultExportPackName,
+        t.settings.defaultExportPackDesc,
+      );
+      downloadTextFile('team-rules.piiwash-rules.json', `${json}\n`, 'application/json;charset=utf-8');
+      setPackStatus(t.settings.packExportedStatus);
+    } catch (err: unknown) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setPackError(`${t.settings.packErrorPrefix} ${detail}`);
+    }
+  };
 
   const toggleDetector = (
     key: keyof Pick<DetectorConfig, 'email' | 'phone' | 'document_id' | 'credit_card' | 'ip_address'>,
@@ -242,6 +323,57 @@ export function PrivacySettingsPanel({
                         <span>{t.settings.jsonPretty}</span>
                       </label>
                     </div>
+                  )}
+                </div>
+              )}
+
+              {onImportRulePack && onExportRulePack && (
+                <div className="border-t border-[#D8E0EB] pt-3">
+                  <h3 className="text-xs font-semibold text-[#132238]">
+                    {t.settings.rulePackHeading}
+                  </h3>
+                  <p className="mt-1 text-xs text-[#52627A]">{t.settings.rulePackHint}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => packInputRef.current?.click()}
+                      className="rounded border border-[#D8E0EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#132238] hover:border-[#1B56B8] hover:text-[#1B56B8]"
+                    >
+                      {t.settings.importPackBtn}
+                    </button>
+                    <input
+                      ref={packInputRef}
+                      type="file"
+                      accept=".json,.piiwash-rules.json,application/json"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          void handleImportPackFile(file);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleExportPack()}
+                      className="rounded border border-[#D8E0EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#132238] hover:border-[#1B56B8] hover:text-[#1B56B8]"
+                    >
+                      {t.settings.exportPackBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void applyRulePackJson(SAMPLE_TEAM_RULE_PACK_JSON)}
+                      className="rounded border border-[#D8E0EB] bg-[#F5F7FA] px-2.5 py-1.5 text-xs font-medium text-[#52627A] hover:border-[#132238] hover:text-[#132238]"
+                    >
+                      {t.settings.loadSamplePackBtn}
+                    </button>
+                  </div>
+                  {packStatus && <p className="mt-1.5 text-xs text-[#1B56B8]">{packStatus}</p>}
+                  {packError && (
+                    <p role="alert" className="mt-1.5 text-xs text-[#B42318]">
+                      {packError}
+                    </p>
                   )}
                 </div>
               )}

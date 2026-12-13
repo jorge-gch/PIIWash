@@ -12,6 +12,7 @@ pub mod engine;
 pub mod error;
 pub mod formats;
 pub mod resolver;
+pub mod rules;
 pub mod session;
 pub mod types;
 
@@ -25,6 +26,10 @@ pub use engine::{
 };
 pub use error::{PiiWashError, Result};
 pub use formats::{CsvOptions, FormatOptions, FormatOutput, InputFormat, JsonOptions};
+pub use rules::{
+    MAX_CUSTOM_RULES_PER_PACK, MAX_RULE_PACK_BYTES, RULE_PACK_FORMAT_V1, RulePack,
+    RulePackDetectors,
+};
 pub use session::{AnonymizationStats, SessionMap};
 pub use types::{Confidence, CustomRule, Detection, DetectorConfig, EntityType, Span, TokenLocale};
 

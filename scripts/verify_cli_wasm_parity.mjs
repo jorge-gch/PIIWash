@@ -32,7 +32,9 @@ if (!fs.existsSync(wasmBinaryPath)) {
   throw new Error('WASM binary not found. Run `npm --prefix web run build:wasm` first.');
 }
 
-const { initSync, PiiWashSession, core_version } = await import(wasmModulePath);
+const { initSync, PiiWashSession, core_version, parse_rule_pack, export_rule_pack } = await import(
+  wasmModulePath
+);
 initSync({ module: fs.readFileSync(wasmBinaryPath) });
 
 function runCli(args, stdinText) {
@@ -112,6 +114,33 @@ for (const { file, format } of fixtures) {
   );
   assert.equal(wasmEn.text, cliEn, 'English token locale output mismatch between CLI and WASM');
   assert.ok(wasmEn.text.includes('[EMAIL_1]') && wasmEn.text.includes('[CARD_1]'));
+}
+
+// 1c. Team Rule Pack (`.piiwash-rules.json`) parity between CLI and WASM
+{
+  const packPath = path.join(repoRoot, 'fixtures/rule-packs/support-team.piiwash-rules.json');
+  const packJson = fs.readFileSync(packPath, 'utf8');
+  const sampleLine = 'Project Orion ticket CASE-424211 for ACC-99AB12CD (ana@example.com).\n';
+
+  const cliPackOut = runCli(['wash', '--quiet', '--rules-file', packPath], sampleLine);
+  const parsedPack = parse_rule_pack(packJson, undefined);
+  assert.equal(parsedPack.format, 'piiwash-rules-v1');
+  assert.equal(parsedPack.pack_rule_count, 3);
+
+  const wasmPackSession = new PiiWashSession();
+  const wasmPackOut = wasmPackSession.process_format(
+    sampleLine,
+    'plain',
+    undefined,
+    parsedPack.config,
+    { mode: 'reversible' },
+  );
+  assert.equal(wasmPackOut.text, cliPackOut, 'Rule pack output mismatch between CLI and WASM');
+
+  // Re-exported rule pack from WASM validates cleanly in CLI `piiwash rules validate`
+  const exportedJson = export_rule_pack('WASM Exported', 'Parity check', parsedPack.config);
+  const cliValidateOut = runCli(['rules', 'validate'], exportedJson);
+  assert.ok(cliValidateOut.includes('Valid rule pack'));
 }
 
 // 2. Bidirectional `.piiwash.enc` cryptographic interoperability (CLI <-> WASM)

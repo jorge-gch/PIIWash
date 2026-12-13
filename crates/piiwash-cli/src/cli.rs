@@ -1,11 +1,12 @@
 //! Command-line argument definitions using `clap`.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use piiwash_core::{
     CsvOptions, CustomRule, DetectorConfig, EntityType, FormatOptions, InputFormat,
-    IrreversibleStyle, JsonOptions, TokenLocale, TransformMode,
+    IrreversibleStyle, JsonOptions, RulePack, TokenLocale, TransformMode,
 };
 
 use crate::error::{CliError, CliResult};
@@ -42,6 +43,9 @@ pub enum Command {
 
     /// Inspect input for PII detections without modifying the content or printing raw PII.
     Inspect(InspectArgs),
+
+    /// Validate or export portable Team Rule Packs (`.piiwash-rules.json`).
+    Rules(RulesArgs),
 }
 
 /// Supported format flag values.
@@ -130,17 +134,16 @@ impl From<TokenLocaleArg> for TokenLocale {
     }
 }
 
-/// Shared detector configuration flags used by `wash` and `inspect`.
+/// Shared detector configuration flags used by `wash`, `inspect`, and `rules export`.
 #[derive(Debug, Args)]
 pub struct DetectorArgs {
-    /// Language used for generated structured tokens (`es` or `en`).
-    #[arg(
-        long = "lang",
-        visible_alias = "token-locale",
-        value_enum,
-        default_value_t = TokenLocaleArg::Es
-    )]
-    pub lang: TokenLocaleArg,
+    /// Load one or more Team Rule Packs (`.piiwash-rules.json`), applied in order before CLI overrides.
+    #[arg(long = "rules-file", value_name = "FILE")]
+    pub rules_files: Vec<PathBuf>,
+
+    /// Language used for generated structured tokens (`es` or `en`; overrides any `--rules-file` locale).
+    #[arg(long = "lang", visible_alias = "token-locale", value_enum)]
+    pub lang: Option<TokenLocaleArg>,
 
     /// Built-in detectors to disable (comma-separated or repeated).
     #[arg(long = "disable", value_delimiter = ',')]
@@ -156,15 +159,31 @@ pub struct DetectorArgs {
 }
 
 impl DetectorArgs {
-    /// Converts CLI detector flags into a validated [`DetectorConfig`].
+    /// Converts CLI detector flags and optional `--rules-file` packs into a validated [`DetectorConfig`].
+    ///
+    /// Precedence order (later overrides earlier):
+    /// 1. Built-in defaults (`es` locale, all built-in detectors enabled).
+    /// 2. `--rules-file` packs in the exact order provided.
+    /// 3. Explicit CLI flags (`--lang`, `--disable`, `--term`, `--regex`).
     ///
     /// # Errors
-    /// Returns [`CliError::Usage`] if a `--regex` flag is not formatted as `LABEL=PATTERN`.
+    /// Returns [`CliError::Io`] if a rule pack cannot be read, [`CliError::Core`] if a
+    /// rule pack fails validation, or [`CliError::Usage`] if `--regex` is malformed.
     pub fn to_detector_config(&self) -> CliResult<DetectorConfig> {
-        let mut cfg = DetectorConfig {
-            token_locale: self.lang.into(),
-            ..DetectorConfig::default()
-        };
+        let mut cfg = DetectorConfig::default();
+
+        for path in &self.rules_files {
+            let raw = fs::read_to_string(path).map_err(|source| CliError::Io {
+                context: "reading rule pack file",
+                source,
+            })?;
+            let pack = RulePack::from_json_str(&raw)?;
+            pack.apply_to(&mut cfg);
+        }
+
+        if let Some(lang) = self.lang {
+            cfg.token_locale = lang.into();
+        }
 
         for disabled in &self.disable {
             match disabled {
@@ -333,6 +352,51 @@ pub struct InspectArgs {
     pub fail_on_pii: bool,
 
     /// Detector selection and custom rule options.
+    #[command(flatten)]
+    pub detectors: DetectorArgs,
+}
+
+/// Arguments for `piiwash rules`.
+#[derive(Debug, Args)]
+pub struct RulesArgs {
+    /// Rule pack operation to perform.
+    #[command(subcommand)]
+    pub action: RulesAction,
+}
+
+/// Subcommands under `piiwash rules`.
+#[derive(Debug, Subcommand)]
+pub enum RulesAction {
+    /// Validate a `.piiwash-rules.json` file (format, bounds, and linear-time regex compilation).
+    Validate(RulesValidateArgs),
+    /// Export the effective detector configuration as a validated `.piiwash-rules.json` file.
+    Export(RulesExportArgs),
+}
+
+/// Arguments for `piiwash rules validate`.
+#[derive(Debug, Args)]
+pub struct RulesValidateArgs {
+    /// Path to the `.piiwash-rules.json` file to validate (reads from stdin if omitted).
+    #[arg(short = 'i', long = "input", value_name = "FILE")]
+    pub input: Option<PathBuf>,
+}
+
+/// Arguments for `piiwash rules export`.
+#[derive(Debug, Args)]
+pub struct RulesExportArgs {
+    /// Human-readable name for the exported rule pack.
+    #[arg(long = "name", default_value = "Team Rule Pack")]
+    pub name: String,
+
+    /// Optional description of the rule pack scope.
+    #[arg(long = "description")]
+    pub description: Option<String>,
+
+    /// Output path for the exported `.piiwash-rules.json` file (writes to stdout if omitted).
+    #[arg(short = 'o', long = "output", value_name = "FILE")]
+    pub output: Option<PathBuf>,
+
+    /// Detector flags and/or existing `--rules-file` packs to combine into the exported pack.
     #[command(flatten)]
     pub detectors: DetectorArgs,
 }

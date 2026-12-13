@@ -20,6 +20,7 @@ fn main() -> ExitCode {
         Command::Wash(args) => commands::wash::run(args, cli.quiet),
         Command::Rehydrate(args) => commands::rehydrate::run(args, cli.quiet),
         Command::Inspect(args) => commands::inspect::run(args),
+        Command::Rules(args) => commands::rules::run(args, cli.quiet),
     };
 
     match result {
