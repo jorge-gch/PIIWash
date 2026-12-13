@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "PIIWash — Local Privacy Redactor",
+  "short_name": "PIIWash",
+  "version": "1.3.0",
+  "description": "100% local zero-server PII pseudonymization, irreversible redaction, and rehydration powered by Rust/WebAssembly.",
+  "icons": {
+    "192": "icons/icon-192.png",
+    "512": "icons/icon-512.png"
+  },
+  "action": {
+    "default_title": "PIIWash — Local Privacy Redactor",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "192": "icons/icon-192.png"
+    }
+  },
+  "permissions": [],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "piiwash-local@piiwash.local",
+      "strict_min_version": "109.0"
+    }
+  }
+}

@@ -15,5 +15,10 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "src/security/csp.ts", "src/pwa/swSource.ts"]
+  "include": [
+    "vite.config.ts",
+    "vite.extension.config.ts",
+    "src/security/csp.ts",
+    "src/pwa/swSource.ts"
+  ]
 }
