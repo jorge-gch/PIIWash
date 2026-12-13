@@ -65,7 +65,7 @@ jobs:
           path: dist/*
 
   build-web:
-    name: Build Static Web + WASM Bundle
+    name: Build Static Web + WASM + MV3 Extension
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,20 +82,33 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Build WASM and static web app
+      - name: Build WASM, PWA Web App, and MV3 Extension
         run: |
           cargo install wasm-pack --locked
           wasm-pack build crates/piiwash-wasm --target web --out-dir ../../web/src/wasm/pkg
           npm --prefix web ci
           npm --prefix web run build
-          mkdir -p dist
-          tar -czf "dist/piiwash-web-${{ github.ref_name }}.tar.gz" -C web/dist .
-          sha256sum "dist/piiwash-web-${{ github.ref_name }}.tar.gz" > "dist/piiwash-web-${{ github.ref_name }}.tar.gz.sha256"
+          grep -q 'Content-Security-Policy' web/dist/index.html
+          test -f web/dist/sw.js
 
-      - name: Upload Web bundle artifact
+          npm --prefix web run build:extension
+          test -f extension/dist/manifest.json
+          test -f extension/dist/popup.html
+
+          mkdir -p dist
+          WEB_ARCHIVE="piiwash-web-${{ github.ref_name }}.tar.gz"
+          EXT_ARCHIVE="piiwash-extension-${{ github.ref_name }}.zip"
+
+          tar -czf "dist/${WEB_ARCHIVE}" -C web/dist .
+          sha256sum "dist/${WEB_ARCHIVE}" > "dist/${WEB_ARCHIVE}.sha256"
+
+          (cd extension/dist && zip -qr "../../dist/${EXT_ARCHIVE}" .)
+          sha256sum "dist/${EXT_ARCHIVE}" > "dist/${EXT_ARCHIVE}.sha256"
+
+      - name: Upload Web and Extension bundle artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: web-static
+          name: web-and-extension
           path: dist/*
 
   publish-release:

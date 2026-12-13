@@ -19,6 +19,19 @@ Unlike extensions that inject content scripts into every website you visit, PIIW
 
 ---
 
+## Installing from GitHub Releases
+
+Pre-built extension archives are published alongside each tagged release:
+
+1. Download `piiwash-extension-<tag>.zip` and `piiwash-extension-<tag>.zip.sha256`.
+2. Verify integrity:
+   ```bash
+   sha256sum -c piiwash-extension-<tag>.zip.sha256
+   ```
+3. Extract into a local folder (`unzip piiwash-extension-<tag>.zip -d piiwash-extension/`) and follow the instructions under [Loading Unpacked Locally](#loading-unpacked-locally).
+
+---
+
 ## Building from Source
 
 ```bash
