@@ -48,6 +48,12 @@ interface PopupStrings {
   ephemeralWarning: string;
   errEmpty: string;
   errPassphrase: string;
+  errClipboard: string;
+  tabsAria: string;
+  modeGroupAria: string;
+  quickTermAria: string;
+  passphraseAria: string;
+  langGroupAria: string;
 }
 
 const POPUP_COPY: Record<TokenLocale, PopupStrings> = {
@@ -89,6 +95,12 @@ const POPUP_COPY: Record<TokenLocale, PopupStrings> = {
       'El popup limpia la memoria al cerrarse. Exporta .piiwash.enc si necesitas rehidratar más tarde.',
     errEmpty: 'Ingresa contenido primero.',
     errPassphrase: 'Ingresa una contraseña para cifrar o descifrar.',
+    errClipboard: 'El navegador bloqueó el acceso al portapapeles.',
+    tabsAria: 'Modos de trabajo',
+    modeGroupAria: 'Modo de privacidad',
+    quickTermAria: 'Término exacto a proteger',
+    passphraseAria: 'Contraseña local para .piiwash.enc',
+    langGroupAria: 'Idioma de la interfaz y tokens',
   },
   en: {
     subtitle: (v) => `Local WASM v${v} (zero-network)`,
@@ -128,6 +140,12 @@ const POPUP_COPY: Record<TokenLocale, PopupStrings> = {
       'Closing the popup clears RAM. Export .piiwash.enc if you need to rehydrate later.',
     errEmpty: 'Enter text first.',
     errPassphrase: 'Enter a passphrase to encrypt or decrypt.',
+    errClipboard: 'Clipboard blocked by browser.',
+    tabsAria: 'Workspace modes',
+    modeGroupAria: 'Privacy mode',
+    quickTermAria: 'Exact term to protect',
+    passphraseAria: 'Local passphrase for .piiwash.enc',
+    langGroupAria: 'Interface and token language',
   },
 };
 
@@ -137,9 +155,20 @@ export interface PopupAppProps {
 }
 
 export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
-  const engineRef = useRef<PopupEngineApi>(engineClient ?? new ExtensionWasmEngine());
+  const ownsEngineRef = useRef(!engineClient);
+  const engineRef = useRef<PopupEngineApi | null>(engineClient ?? null);
+  if (!engineRef.current) {
+    engineRef.current = new ExtensionWasmEngine();
+  }
+  const getEngine = () => {
+    if (!engineRef.current) {
+      engineRef.current = new ExtensionWasmEngine();
+    }
+    return engineRef.current;
+  };
   const [locale, setLocale] = useState<TokenLocale>(() => initialLocale ?? detectInitialLocale());
   const [status, setStatus] = useState<EngineStatus | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
   const [tab, setTab] = useState<'wash' | 'rehydrate'>('wash');
   const [modeKind, setModeKind] = useState<'reversible' | 'irreversible'>('reversible');
   const [config, setConfig] = useState<DetectorConfig>(DEFAULT_DETECTOR_CONFIG);
@@ -169,7 +198,9 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
 
   useEffect(() => {
     let active = true;
-    engineRef.current
+    const ownsEngine = ownsEngineRef.current;
+    const engine = getEngine();
+    engine
       .init()
       .then((s) => {
         if (active) setStatus(s);
@@ -177,8 +208,18 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : String(err));
       });
+    const handlePageHide = () => {
+      if (ownsEngine) {
+        engine.dispose?.();
+      }
+    };
+    window.addEventListener('pagehide', handlePageHide);
     return () => {
       active = false;
+      window.removeEventListener('pagehide', handlePageHide);
+      if (ownsEngine) {
+        engine.dispose?.();
+      }
     };
   }, []);
 
@@ -207,13 +248,16 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
   const handleLoadRulePack = async (file: File) => {
     setError(null);
     setNotice(null);
+    setIsBusy(true);
     try {
       const json = await file.text();
-      const parsed = await engineRef.current.parseRulePack(json, effectiveConfig);
+      const parsed = await getEngine().parseRulePack(json, effectiveConfig);
       setConfig(parsed.config);
       setNotice(copy.packApplied(parsed.name, parsed.pack_rule_count));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
     }
   };
 
@@ -228,8 +272,9 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
       modeKind === 'reversible'
         ? { mode: 'reversible' }
         : { mode: 'irreversible', style: 'category_tag' };
+    setIsBusy(true);
     try {
-      const res = await engineRef.current.processFormat(
+      const res = await getEngine().processFormat(
         inputText,
         'plain',
         DEFAULT_FORMAT_OPTIONS,
@@ -247,6 +292,8 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
       }));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
     }
   };
 
@@ -257,8 +304,9 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
       setError(copy.errEmpty);
       return;
     }
+    setIsBusy(true);
     try {
-      const res = await engineRef.current.rehydrate(rehydrateInput);
+      const res = await getEngine().rehydrate(rehydrateInput);
       setRestoredText(res.text);
       const unknown =
         res.unknown_tokens.length > 0
@@ -267,6 +315,8 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
       setRehydrateMeta(`${copy.restoredCount(res.replaced_count)}${unknown}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
     }
   };
 
@@ -277,13 +327,16 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
       setError(copy.errPassphrase);
       return;
     }
+    setIsBusy(true);
     try {
-      const envelope = await engineRef.current.exportEncryptedSession(passphrase);
+      const envelope = await getEngine().exportEncryptedSession(passphrase);
       downloadTextFile('session.piiwash.enc', envelope, 'application/json;charset=utf-8');
       setPassphrase('');
       setNotice(copy.encExported);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
     }
   };
 
@@ -294,22 +347,32 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
       setError(copy.errPassphrase);
       return;
     }
+    setIsBusy(true);
     try {
       const envelope = await file.text();
-      const next = await engineRef.current.importEncryptedSession(envelope, passphrase);
+      const next = await getEngine().importEncryptedSession(envelope, passphrase);
       setStatus(next);
       setPassphrase('');
       setNotice(copy.encImported(next.sessionEntryCount));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
     }
   };
 
   const handleClearSession = async () => {
-    const next = await engineRef.current.clearSession();
-    setStatus(next);
-    setNotice(null);
-    setError(null);
+    setIsBusy(true);
+    try {
+      const next = await getEngine().clearSession();
+      setStatus(next);
+      setNotice(null);
+      setError(null);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   const handleCopy = async (text: string, key: 'wash' | 'rehydrate') => {
@@ -318,12 +381,36 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey(null), 1500);
     } catch {
-      setError('Clipboard blocked by browser.');
+      setError(copy.errClipboard);
+    }
+  };
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.key === 'ArrowLeft' ||
+      event.key === 'ArrowRight' ||
+      event.key === 'Home' ||
+      event.key === 'End'
+    ) {
+      event.preventDefault();
+      const nextTab =
+        event.key === 'Home'
+          ? 'wash'
+          : event.key === 'End'
+            ? 'rehydrate'
+            : tab === 'wash'
+              ? 'rehydrate'
+              : 'wash';
+      setTab(nextTab);
+      const nextBtn = event.currentTarget.querySelector<HTMLButtonElement>(
+        `#popup-tab-${nextTab}`,
+      );
+      nextBtn?.focus();
     }
   };
 
   return (
-    <div className="flex w-[440px] flex-col bg-[#F5F7FA] text-[#132238]">
+    <div className="flex max-h-[600px] w-[440px] flex-col overflow-hidden bg-[#F5F7FA] text-[#132238]">
       {/* Header */}
       <header className="flex items-center justify-between border-b border-[#D8E0EB] bg-white px-4 py-2.5">
         <div>
@@ -338,7 +425,7 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
         <div className="flex items-center gap-2">
           <div
             role="group"
-            aria-label="Language"
+            aria-label={copy.langGroupAria}
             className="inline-flex rounded border border-[#D8E0EB] bg-[#F5F7FA] p-0.5"
           >
             {(['es', 'en'] as const).map((lang) => (
@@ -360,11 +447,19 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
 
       {/* Tabs + Session bar */}
       <div className="flex items-center justify-between border-b border-[#D8E0EB] bg-white px-4 py-2">
-        <div role="tablist" className="flex gap-1">
+        <div
+          role="tablist"
+          aria-label={copy.tabsAria}
+          onKeyDown={handleTabKeyDown}
+          className="flex gap-1"
+        >
           <button
+            id="popup-tab-wash"
             type="button"
             role="tab"
             aria-selected={tab === 'wash'}
+            aria-controls="popup-panel-main"
+            tabIndex={tab === 'wash' ? 0 : -1}
             onClick={() => setTab('wash')}
             className={`rounded px-2.5 py-1 text-xs font-medium ${
               tab === 'wash' ? 'bg-[#132238] text-white' : 'text-[#52627A] hover:bg-[#F5F7FA]'
@@ -373,9 +468,12 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
             {copy.tabWash}
           </button>
           <button
+            id="popup-tab-rehydrate"
             type="button"
             role="tab"
             aria-selected={tab === 'rehydrate'}
+            aria-controls="popup-panel-main"
+            tabIndex={tab === 'rehydrate' ? 0 : -1}
             onClick={() => setTab('rehydrate')}
             className={`rounded px-2.5 py-1 text-xs font-medium ${
               tab === 'rehydrate' ? 'bg-[#132238] text-white' : 'text-[#52627A] hover:bg-[#F5F7FA]'
@@ -387,14 +485,15 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
         </div>
 
         <div className="flex items-center gap-1.5 text-[11px] text-[#52627A]">
-          <span>
+          <span className="tabular-nums">
             {status?.hasSession ? copy.sessionNote(status.sessionEntryCount) : copy.noSessionNote}
           </span>
           {status?.hasSession && (
             <button
               type="button"
+              disabled={isBusy}
               onClick={() => void handleClearSession()}
-              className="rounded border border-[#B42318]/40 px-1.5 py-0.5 text-[10px] font-medium text-[#B42318] hover:bg-[#B42318] hover:text-white"
+              className="rounded border border-[#B42318]/40 px-1.5 py-0.5 text-[10px] font-medium text-[#B42318] hover:bg-[#B42318] hover:text-white disabled:opacity-50"
             >
               {copy.clearSessionBtn}
             </button>
@@ -403,11 +502,20 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
       </div>
 
       {/* Main content */}
-      <main className="space-y-3 p-4">
+      <main
+        id="popup-panel-main"
+        role="tabpanel"
+        aria-labelledby={tab === 'wash' ? 'popup-tab-wash' : 'popup-tab-rehydrate'}
+        className="flex-1 space-y-3 overflow-y-auto p-4"
+      >
         {tab === 'wash' ? (
           <>
             <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex rounded border border-[#D8E0EB] bg-white p-0.5 text-[11px]">
+              <div
+                role="group"
+                aria-label={copy.modeGroupAria}
+                className="inline-flex rounded border border-[#D8E0EB] bg-white p-0.5 text-[11px]"
+              >
                 <button
                   type="button"
                   aria-pressed={modeKind === 'reversible'}
@@ -464,6 +572,7 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
             <form onSubmit={handleAddTerm} className="flex gap-1.5">
               <input
                 type="text"
+                aria-label={copy.quickTermAria}
                 value={quickTerm}
                 onChange={(e) => setQuickTerm(e.target.value)}
                 placeholder={copy.quickTermPlaceholder}
@@ -477,7 +586,7 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
               </button>
               <button
                 type="button"
-                disabled={!status}
+                disabled={!status || isBusy}
                 onClick={() => void handleWash()}
                 className={`rounded px-3 py-1 text-xs font-medium text-white disabled:opacity-50 ${
                   modeKind === 'irreversible'
@@ -503,6 +612,7 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
                 </div>
                 <pre
                   aria-label={copy.outputLabel}
+                  translate="no"
                   className="font-doc max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-[#D8E0EB] bg-white p-2.5 text-xs text-[#132238]"
                 >
                   {washedText}
@@ -523,7 +633,7 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
             />
             <button
               type="button"
-              disabled={!status?.hasSession}
+              disabled={!status?.hasSession || isBusy}
               onClick={() => void handleRehydrate()}
               className="w-full rounded bg-[#1B56B8] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#154596] disabled:opacity-45"
             >
@@ -544,6 +654,7 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
                 </div>
                 <pre
                   aria-label={copy.restoredLabel}
+                  translate="no"
                   className="font-doc max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-[#D8E0EB] bg-white p-2.5 text-xs text-[#132238]"
                 >
                   {restoredText}
@@ -560,6 +671,8 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
           <div className="flex gap-1.5">
             <input
               type="password"
+              aria-label={copy.passphraseAria}
+              autoComplete="off"
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
               placeholder={copy.passphrasePlaceholder}
@@ -567,7 +680,7 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
             />
             <button
               type="button"
-              disabled={!status?.hasSession}
+              disabled={!status?.hasSession || isBusy}
               onClick={() => void handleExportEnc()}
               className="rounded border border-[#D8E0EB] bg-white px-2 py-1 text-[11px] font-medium text-[#132238] disabled:opacity-45"
             >
@@ -575,8 +688,9 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
             </button>
             <button
               type="button"
+              disabled={isBusy}
               onClick={() => encFileRef.current?.click()}
-              className="rounded border border-[#D8E0EB] bg-white px-2 py-1 text-[11px] font-medium text-[#132238]"
+              className="rounded border border-[#D8E0EB] bg-white px-2 py-1 text-[11px] font-medium text-[#132238] disabled:opacity-45"
             >
               {copy.importEncBtn}
             </button>
@@ -597,7 +711,11 @@ export function PopupApp({ engineClient, initialLocale }: PopupAppProps) {
           <p className="text-[11px] leading-snug text-[#52627A]">{copy.ephemeralWarning}</p>
         </section>
 
-        {notice && <p className="text-xs text-[#1B56B8]">{notice}</p>}
+        {notice && (
+          <p role="status" aria-live="polite" className="text-xs text-[#1B56B8]">
+            {notice}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-xs text-[#B42318]">
             {error}

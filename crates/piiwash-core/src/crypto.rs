@@ -15,7 +15,7 @@ use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use serde::{Deserialize, Serialize};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::{PiiWashError, Result};
 use crate::session::{SessionMap, SessionMapPayload};
@@ -28,6 +28,10 @@ const CIPHER_ALGORITHM: &str = "xchacha20poly1305";
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 24;
 const KEY_LEN: usize = 32;
+const POLY1305_TAG_LEN: usize = 16;
+
+/// Maximum accepted JSON size for an encrypted session envelope (16 MiB).
+pub const MAX_ENCRYPTED_ENVELOPE_BYTES: usize = 16 * 1024 * 1024;
 
 // Resource safety bounds enforced during decryption to prevent memory/CPU DoS from untrusted files.
 const MIN_M_COST_KIB: u32 = 1_024; // 1 MiB
@@ -79,6 +83,7 @@ impl Default for KdfParams {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct KdfHeader {
     algorithm: String,
     m_cost_kib: u32,
@@ -88,17 +93,29 @@ struct KdfHeader {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CipherHeader {
     algorithm: String,
     nonce_b64: String,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct EncryptedEnvelope {
     format: String,
     kdf: KdfHeader,
     cipher: CipherHeader,
     ciphertext_b64: String,
+}
+
+struct ZeroizingBlocks(Vec<argon2::Block>);
+
+impl Drop for ZeroizingBlocks {
+    fn drop(&mut self) {
+        for block in &mut self.0 {
+            block.zeroize();
+        }
+    }
 }
 
 fn fill_random(dest: &mut [u8]) -> Result<()> {
@@ -121,11 +138,13 @@ fn derive_key(
     .map_err(|_| PiiWashError::InvalidEncryptedEnvelope {
         reason: "invalid Argon2id parameter combination".to_owned(),
     })?;
+    let block_count = argon_params.block_count();
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon_params);
 
     let mut key = Zeroizing::new([0u8; KEY_LEN]);
+    let mut blocks = ZeroizingBlocks(vec![argon2::Block::default(); block_count]);
     argon2
-        .hash_password_into(passphrase.as_bytes(), salt, key.as_mut())
+        .hash_password_into_with_memory(passphrase.as_bytes(), salt, key.as_mut(), &mut blocks.0)
         .map_err(|_| PiiWashError::EncryptionFailed)?;
 
     Ok(key)
@@ -181,9 +200,9 @@ pub fn encrypt_session_with_params(
     };
     let aad = build_aad(&kdf_header, CIPHER_ALGORITHM);
 
-    let payload_struct = session.to_payload();
+    let payload_ref = session.to_payload_ref();
     let plaintext = Zeroizing::new(
-        serde_json::to_vec(&payload_struct).map_err(|_| PiiWashError::SerializationFailed)?,
+        serde_json::to_vec(&payload_ref).map_err(|_| PiiWashError::SerializationFailed)?,
     );
 
     let ciphertext = cipher
@@ -221,6 +240,11 @@ pub fn encrypt_session_with_params(
 pub fn decrypt_session(envelope_json: &str, passphrase: &str) -> Result<SessionMap> {
     if passphrase.is_empty() {
         return Err(PiiWashError::EmptyPassphrase);
+    }
+    if envelope_json.len() > MAX_ENCRYPTED_ENVELOPE_BYTES {
+        return Err(PiiWashError::InvalidEncryptedEnvelope {
+            reason: "encrypted envelope exceeds maximum allowed size".to_owned(),
+        });
     }
 
     let envelope: EncryptedEnvelope = serde_json::from_str(envelope_json).map_err(|_| {
@@ -269,17 +293,24 @@ pub fn decrypt_session(envelope_json: &str, passphrase: &str) -> Result<SessionM
                 reason: "unexpected nonce length".to_owned(),
             })?;
 
-    let ciphertext = BASE64_STD.decode(&envelope.ciphertext_b64).map_err(|_| {
-        PiiWashError::InvalidEncryptedEnvelope {
-            reason: "invalid base64 ciphertext".to_owned(),
-        }
-    })?;
-
     let kdf_params = KdfParams {
         m_cost_kib: envelope.kdf.m_cost_kib,
         t_cost: envelope.kdf.t_cost,
         p_cost: envelope.kdf.p_cost,
     };
+    kdf_params.validate()?;
+
+    let ciphertext = BASE64_STD.decode(&envelope.ciphertext_b64).map_err(|_| {
+        PiiWashError::InvalidEncryptedEnvelope {
+            reason: "invalid base64 ciphertext".to_owned(),
+        }
+    })?;
+    if ciphertext.len() < POLY1305_TAG_LEN {
+        return Err(PiiWashError::InvalidEncryptedEnvelope {
+            reason: "ciphertext shorter than authentication tag".to_owned(),
+        });
+    }
+
     let key = derive_key(passphrase, &salt, kdf_params)?;
     let cipher = XChaCha20Poly1305::new(key.as_ref().into());
     let aad = build_aad(&envelope.kdf, &envelope.cipher.algorithm);

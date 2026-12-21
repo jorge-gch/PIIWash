@@ -27,6 +27,7 @@ export function usePwaStatus(): UsePwaStatusResult {
 
   const installPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
   const waitingWorkerRef = useRef<ServiceWorker | null>(null);
+  const userTriggeredUpdateRef = useRef(false);
 
   const refreshModelCache = useCallback(async () => {
     const count = await countCachedModelEntries();
@@ -73,9 +74,12 @@ export function usePwaStatus(): UsePwaStatusResult {
       return;
     }
 
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let reloading = false;
     const handleControllerChange = () => {
-      if (reloading) return;
+      // Never force-reload on first visit (`clients.claim()`) or unsolicited cross-tab updates,
+      // which would silently wipe an active in-memory reversible session map.
+      if (!hadController || !userTriggeredUpdateRef.current || reloading) return;
       reloading = true;
       window.location.reload();
     };
@@ -124,6 +128,7 @@ export function usePwaStatus(): UsePwaStatusResult {
   const applyUpdate = useCallback(() => {
     const waiting = waitingWorkerRef.current;
     if (waiting) {
+      userTriggeredUpdateRef.current = true;
       waiting.postMessage({ type: 'SKIP_WAITING' });
     }
   }, []);

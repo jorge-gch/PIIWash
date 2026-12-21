@@ -6,6 +6,12 @@ use crate::detector::{Detector, followed_by_word_char, preceded_by_word_char};
 use crate::error::{PiiWashError, Result};
 use crate::types::{Confidence, CustomRule, Detection, EntityType, Span};
 
+/// Maximum number of custom rules allowed when compiling a [`CustomRuleDetector`].
+const MAX_CUSTOM_RULES: usize = 256;
+
+/// Maximum UTF-8 byte length for a single literal term or regex pattern.
+const MAX_RULE_BODY_BYTES: usize = 4 * 1024;
+
 /// Maximum compiled regex memory budget (1 MiB) to guard against pathological user patterns.
 const MAX_CUSTOM_REGEX_SIZE_BYTES: usize = 1 << 20;
 
@@ -37,6 +43,12 @@ impl CustomRuleDetector {
     /// or [`PiiWashError::InvalidCustomPattern`] if a custom regex fails to compile or
     /// exceeds the compiled size limit.
     pub fn from_rules(rules: &[CustomRule]) -> Result<Self> {
+        if rules.len() > MAX_CUSTOM_RULES {
+            return Err(PiiWashError::InvalidConfig {
+                reason: format!("custom rules exceed maximum of {MAX_CUSTOM_RULES}"),
+            });
+        }
+
         let mut compiled = Vec::with_capacity(rules.len());
 
         for rule in rules {
@@ -53,10 +65,18 @@ impl CustomRuleDetector {
                                 .to_owned(),
                         });
                     }
+                    if term.len() > MAX_RULE_BODY_BYTES {
+                        return Err(PiiWashError::InvalidConfig {
+                            reason: format!(
+                                "custom literal rule term exceeds {MAX_RULE_BODY_BYTES} bytes"
+                            ),
+                        });
+                    }
                     let escaped = regex::escape(term);
                     let regex = RegexBuilder::new(&escaped)
                         .case_insensitive(!case_sensitive)
                         .size_limit(MAX_CUSTOM_REGEX_SIZE_BYTES)
+                        .dfa_size_limit(MAX_CUSTOM_REGEX_SIZE_BYTES)
                         .build()
                         .map_err(|_| PiiWashError::InvalidCustomPattern {
                             rule_name: name.clone(),
@@ -89,8 +109,16 @@ impl CustomRuleDetector {
                                 .to_owned(),
                         });
                     }
+                    if pattern.len() > MAX_RULE_BODY_BYTES {
+                        return Err(PiiWashError::InvalidConfig {
+                            reason: format!(
+                                "custom regex rule pattern exceeds {MAX_RULE_BODY_BYTES} bytes"
+                            ),
+                        });
+                    }
                     let regex = RegexBuilder::new(pattern)
                         .size_limit(MAX_CUSTOM_REGEX_SIZE_BYTES)
+                        .dfa_size_limit(MAX_CUSTOM_REGEX_SIZE_BYTES)
                         .build()
                         .map_err(|_| PiiWashError::InvalidCustomPattern {
                             rule_name: name.clone(),

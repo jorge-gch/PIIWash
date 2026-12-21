@@ -83,4 +83,14 @@ describe('NerWorkerClient', () => {
     client.dispose();
     expect(mock.terminated).toBe(true);
   });
+
+  it('rejects in-flight and subsequent calls after dispose()', async () => {
+    const mock = new MockNerWorker();
+    const client = new NerWorkerClient(mock as unknown as Worker);
+
+    const inflight = client.loadFromSelfOrigin('/models/ner');
+    client.dispose();
+    await expect(inflight).rejects.toThrow(/terminated/i);
+    await expect(client.loadFromSelfOrigin('/models/ner')).rejects.toThrow(/disposed/i);
+  });
 });

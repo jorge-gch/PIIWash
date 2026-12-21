@@ -11,13 +11,21 @@ import { PRODUCTION_CSP } from './src/security/csp';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-function productionCspPlugin(): Plugin {
+export function productionCspPlugin(): Plugin {
   return {
     name: 'piiwash-production-csp',
     apply: 'build',
-    transformIndexHtml(html) {
-      const metaTag = `    <meta http-equiv="Content-Security-Policy" content="${PRODUCTION_CSP}" />`;
-      return html.replace('</head>', `${metaTag}\n  </head>`);
+    transformIndexHtml() {
+      return [
+        {
+          tag: 'meta',
+          attrs: {
+            'http-equiv': 'Content-Security-Policy',
+            content: PRODUCTION_CSP,
+          },
+          injectTo: 'head-prepend',
+        },
+      ];
     },
   };
 }
@@ -51,6 +59,7 @@ function copyOrtWasmPlugin(): Plugin {
   return {
     name: 'piiwash-copy-ort-wasm',
     buildStart() {
+      if (process.env.VITEST) return;
       copyRuntimeFiles();
     },
     configureServer() {
@@ -78,19 +87,44 @@ function pwaServiceWorkerPlugin(): Plugin {
       ]);
 
       for (const fileName of Object.keys(bundle)) {
-        // Skip optional heavy ORT runtime wasm (15 MB) so initial PWA install stays lightweight (~1.5 MB).
-        if (fileName.includes('ort-wasm-') || fileName === 'sw.js') {
+        // Remove unused duplicate ORT runtime files from dist/assets/ (loaded lazily from /ort/).
+        if (fileName.includes('ort-wasm-')) {
+          delete bundle[fileName];
+          continue;
+        }
+        if (fileName === 'sw.js') {
           continue;
         }
         precache.add(`/${fileName.replace(/^\/+/, '')}`);
       }
 
       const sorted = Array.from(precache).sort();
-      const versionHash = crypto
-        .createHash('sha256')
-        .update(sorted.join('\n'))
-        .digest('hex')
-        .slice(0, 12);
+      const hasher = crypto.createHash('sha256');
+      hasher.update(sorted.join('\n'));
+      hasher.update('\n---bundle---\n');
+      for (const fileName of Object.keys(bundle).sort()) {
+        const item = bundle[fileName];
+        if (!item) continue;
+        hasher.update(fileName);
+        if (item.type === 'chunk') {
+          hasher.update(item.code);
+        } else {
+          hasher.update(item.source);
+        }
+      }
+      for (const staticUrl of [
+        '/manifest.webmanifest',
+        '/icons/icon.svg',
+        '/icons/icon-192.png',
+        '/icons/icon-512.png',
+      ]) {
+        const diskPath = path.join(__dirname, 'public', staticUrl.replace(/^\/+/, ''));
+        if (fs.existsSync(diskPath)) {
+          hasher.update(staticUrl);
+          hasher.update(fs.readFileSync(diskPath));
+        }
+      }
+      const versionHash = hasher.digest('hex').slice(0, 12);
 
       this.emitFile({
         type: 'asset',
@@ -112,9 +146,13 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['onnxruntime-web'],
   },
+  worker: {
+    format: 'es',
+  },
   test: {
     environment: 'jsdom',
     globals: true,
+    restoreMocks: true,
     setupFiles: ['./src/test/setup.ts'],
   },
 });

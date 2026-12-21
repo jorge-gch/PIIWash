@@ -18,13 +18,19 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
   // Encrypted session export state
   const [exportPass, setExportPass] = useState('');
   const [exportConfirm, setExportConfirm] = useState('');
-  const [exportFeedback, setExportFeedback] = useState<string | null>(null);
+  const [exportFeedback, setExportFeedback] = useState<{
+    kind: 'error' | 'success';
+    message: string;
+  } | null>(null);
 
   // Encrypted session import state
   const [importFileText, setImportFileText] = useState<string | null>(null);
   const [importFileName, setImportFileName] = useState<string | null>(null);
   const [importPass, setImportPass] = useState('');
-  const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [importFeedback, setImportFeedback] = useState<{
+    kind: 'error' | 'success';
+    message: string;
+  } | null>(null);
 
   const importFileRef = useRef<HTMLInputElement | null>(null);
 
@@ -49,11 +55,11 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
     event.preventDefault();
     setExportFeedback(null);
     if (!exportPass) {
-      setExportFeedback(t.rehydrate.errNoExportPass);
+      setExportFeedback({ kind: 'error', message: t.rehydrate.errNoExportPass });
       return;
     }
     if (exportPass !== exportConfirm) {
-      setExportFeedback(t.rehydrate.errPassMismatch);
+      setExportFeedback({ kind: 'error', message: t.rehydrate.errPassMismatch });
       return;
     }
     try {
@@ -61,9 +67,12 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
       downloadTextFile('session.piiwash.enc', envelope, 'application/json;charset=utf-8');
       setExportPass('');
       setExportConfirm('');
-      setExportFeedback(t.rehydrate.exportSuccess);
+      setExportFeedback({ kind: 'success', message: t.rehydrate.exportSuccess });
     } catch (err) {
-      setExportFeedback(err instanceof Error ? err.message : t.rehydrate.errExportFailed);
+      setExportFeedback({
+        kind: 'error',
+        message: err instanceof Error ? err.message : t.rehydrate.errExportFailed,
+      });
     }
   };
 
@@ -71,19 +80,25 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
     event.preventDefault();
     setImportFeedback(null);
     if (!importFileText) {
-      setImportFeedback(t.rehydrate.errNoImportFile);
+      setImportFeedback({ kind: 'error', message: t.rehydrate.errNoImportFile });
       return;
     }
     if (!importPass) {
-      setImportFeedback(t.rehydrate.errNoImportPass);
+      setImportFeedback({ kind: 'error', message: t.rehydrate.errNoImportPass });
       return;
     }
     try {
       const nextStatus = await engine.importEncryptedSession(importFileText, importPass);
       setImportPass('');
-      setImportFeedback(t.rehydrate.importSuccess(nextStatus.sessionEntryCount));
+      setImportFeedback({
+        kind: 'success',
+        message: t.rehydrate.importSuccess(nextStatus.sessionEntryCount),
+      });
     } catch (err) {
-      setImportFeedback(err instanceof Error ? err.message : t.rehydrate.errImportFailed);
+      setImportFeedback({
+        kind: 'error',
+        message: err instanceof Error ? err.message : t.rehydrate.errImportFailed,
+      });
     }
   };
 
@@ -113,6 +128,7 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="password"
+                autoComplete="new-password"
                 value={exportPass}
                 onChange={(e) => setExportPass(e.target.value)}
                 placeholder={t.rehydrate.passphrasePlaceholder}
@@ -122,6 +138,7 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
               />
               <input
                 type="password"
+                autoComplete="new-password"
                 value={exportConfirm}
                 onChange={(e) => setExportConfirm(e.target.value)}
                 placeholder={t.rehydrate.confirmPlaceholder}
@@ -137,7 +154,17 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
                 {t.rehydrate.encryptAndDownload}
               </button>
             </div>
-            {exportFeedback && <p className="text-xs text-[#1B56B8]">{exportFeedback}</p>}
+            {exportFeedback && (
+              <p
+                role={exportFeedback.kind === 'error' ? 'alert' : 'status'}
+                aria-live={exportFeedback.kind === 'error' ? undefined : 'polite'}
+                className={`text-xs ${
+                  exportFeedback.kind === 'error' ? 'text-[#B42318]' : 'text-[#1B56B8]'
+                }`}
+              >
+                {exportFeedback.message}
+              </p>
+            )}
           </form>
 
           {/* Import */}
@@ -156,8 +183,18 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) {
-                    setImportFileName(file.name);
-                    void file.text().then(setImportFileText);
+                    file
+                      .text()
+                      .then((text) => {
+                        setImportFileName(file.name);
+                        setImportFileText(text);
+                        setImportFeedback(null);
+                      })
+                      .catch(() => {
+                        setImportFileName(null);
+                        setImportFileText(null);
+                        setImportFeedback({ kind: 'error', message: t.rehydrate.errImportFailed });
+                      });
                   }
                   e.target.value = '';
                 }}
@@ -171,6 +208,7 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
               </button>
               <input
                 type="password"
+                autoComplete="off"
                 value={importPass}
                 onChange={(e) => setImportPass(e.target.value)}
                 placeholder={t.rehydrate.importPassPlaceholder}
@@ -186,7 +224,17 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
                 {t.rehydrate.decryptSessionBtn}
               </button>
             </div>
-            {importFeedback && <p className="text-xs text-[#1B56B8]">{importFeedback}</p>}
+            {importFeedback && (
+              <p
+                role={importFeedback.kind === 'error' ? 'alert' : 'status'}
+                aria-live={importFeedback.kind === 'error' ? undefined : 'polite'}
+                className={`text-xs ${
+                  importFeedback.kind === 'error' ? 'text-[#B42318]' : 'text-[#1B56B8]'
+                }`}
+              >
+                {importFeedback.message}
+              </p>
+            )}
           </form>
         </div>
       </section>
@@ -270,6 +318,7 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
 
           <pre
             aria-label={t.rehydrate.outputAria}
+            translate="no"
             className="font-doc min-h-64 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded border border-[#D8E0EB] bg-white p-4 text-[13px] leading-relaxed text-[#132238]"
           >
             {report ? (
@@ -287,7 +336,11 @@ export function RehydrateWorkspace({ engine }: RehydrateWorkspaceProps) {
                 {t.rehydrate.restoredCount(report.replaced_count)}
               </p>
               {report.unknown_tokens.length > 0 && (
-                <div className="rounded border border-[#B42318]/30 bg-[#B42318]/5 px-3 py-2 text-[#7A1811]">
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="rounded border border-[#B42318]/30 bg-[#B42318]/5 px-3 py-2 text-[#7A1811]"
+                >
                   <strong>{t.rehydrate.unknownTokensLabel}</strong>{' '}
                   <span className="font-doc">{report.unknown_tokens.join(', ')}</span>
                 </div>

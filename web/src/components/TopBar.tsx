@@ -26,6 +26,28 @@ export function TopBar({
 }: TopBarProps) {
   const { locale, setLocale, t } = useI18n();
 
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.key === 'ArrowLeft' ||
+      event.key === 'ArrowRight' ||
+      event.key === 'Home' ||
+      event.key === 'End'
+    ) {
+      event.preventDefault();
+      const nextTab: ActiveTab =
+        event.key === 'Home'
+          ? 'anonymize'
+          : event.key === 'End'
+            ? 'rehydrate'
+            : activeTab === 'anonymize'
+              ? 'rehydrate'
+              : 'anonymize';
+      onSelectTab(nextTab);
+      const nextBtn = event.currentTarget.querySelector<HTMLButtonElement>(`#tab-${nextTab}`);
+      nextBtn?.focus();
+    }
+  };
+
   return (
     <header className="border-b border-[#D8E0EB] bg-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
@@ -51,38 +73,57 @@ export function TopBar({
             </div>
           </div>
 
-          <nav aria-label={t.topBar.navAria} role="tablist" className="flex items-center gap-1">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'anonymize'}
-              onClick={() => onSelectTab('anonymize')}
-              className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                activeTab === 'anonymize'
-                  ? 'bg-[#132238] text-white'
-                  : 'text-[#52627A] hover:bg-[#F5F7FA] hover:text-[#132238]'
-              }`}
+          <nav aria-label={t.topBar.navAria}>
+            <div
+              role="tablist"
+              aria-label={t.topBar.navAria}
+              onKeyDown={handleTabKeyDown}
+              className="flex items-center gap-1"
             >
-              {t.topBar.tabAnonymize}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'rehydrate'}
-              onClick={() => onSelectTab('rehydrate')}
-              className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                activeTab === 'rehydrate'
-                  ? 'bg-[#132238] text-white'
-                  : 'text-[#52627A] hover:bg-[#F5F7FA] hover:text-[#132238]'
-              }`}
-            >
-              {t.topBar.tabRehydrate}
-              {status?.hasSession && (
-                <span className="ml-2 inline-flex items-center rounded bg-[#1B56B8]/15 px-1.5 py-0.5 text-xs font-semibold text-[#1B56B8]">
-                  {status.sessionEntryCount}
-                </span>
-              )}
-            </button>
+              <button
+                id="tab-anonymize"
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'anonymize'}
+                aria-controls="panel-workspace"
+                tabIndex={activeTab === 'anonymize' ? 0 : -1}
+                onClick={() => onSelectTab('anonymize')}
+                className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                  activeTab === 'anonymize'
+                    ? 'bg-[#132238] text-white'
+                    : 'text-[#52627A] hover:bg-[#F5F7FA] hover:text-[#132238]'
+                }`}
+              >
+                {t.topBar.tabAnonymize}
+              </button>
+              <button
+                id="tab-rehydrate"
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'rehydrate'}
+                aria-controls="panel-workspace"
+                tabIndex={activeTab === 'rehydrate' ? 0 : -1}
+                onClick={() => onSelectTab('rehydrate')}
+                className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                  activeTab === 'rehydrate'
+                    ? 'bg-[#132238] text-white'
+                    : 'text-[#52627A] hover:bg-[#F5F7FA] hover:text-[#132238]'
+                }`}
+              >
+                {t.topBar.tabRehydrate}
+                {status?.hasSession && (
+                  <span
+                    className={`ml-2 inline-flex items-center rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+                      activeTab === 'rehydrate'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[#1B56B8]/15 text-[#1B56B8]'
+                    }`}
+                  >
+                    {status.sessionEntryCount}
+                  </span>
+                )}
+              </button>
+            </div>
           </nav>
         </div>
 

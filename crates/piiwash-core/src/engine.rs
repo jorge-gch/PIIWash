@@ -525,8 +525,8 @@ pub fn rehydrate(text: &str, session: &SessionMap) -> RehydrateReport {
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0usize;
     let mut replaced_count = 0usize;
-    let mut unknown_set = BTreeSet::new();
-    let mut seen_session_tokens = BTreeSet::new();
+    let mut unknown_set: BTreeSet<&str> = BTreeSet::new();
+    let mut seen_session_tokens: BTreeSet<&str> = BTreeSet::new();
 
     for m in re.find_iter(text) {
         if let Some(before) = text.get(cursor..m.start()) {
@@ -536,10 +536,10 @@ pub fn rehydrate(text: &str, session: &SessionMap) -> RehydrateReport {
         if let Some(original) = session.lookup(token) {
             out.push_str(original);
             replaced_count += 1;
-            seen_session_tokens.insert(token.to_owned());
+            seen_session_tokens.insert(token);
         } else {
             out.push_str(token);
-            unknown_set.insert(token.to_owned());
+            unknown_set.insert(token);
         }
         cursor = m.end();
     }
@@ -550,14 +550,14 @@ pub fn rehydrate(text: &str, session: &SessionMap) -> RehydrateReport {
 
     let unused_session_tokens = session
         .tokens()
-        .filter(|tok| !seen_session_tokens.contains(*tok))
+        .filter(|tok| !seen_session_tokens.contains(tok))
         .map(ToOwned::to_owned)
         .collect();
 
     RehydrateReport {
         text: out,
         replaced_count,
-        unknown_tokens: unknown_set.into_iter().collect(),
+        unknown_tokens: unknown_set.into_iter().map(ToOwned::to_owned).collect(),
         unused_session_tokens,
     }
 }

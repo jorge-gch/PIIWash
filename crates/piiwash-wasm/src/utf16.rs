@@ -5,6 +5,8 @@
 //! prevents off-by-one highlights on accented Spanish letters (`á`, `ñ`) and
 //! 4-byte emojis (`🌳`, `🔒`).
 
+use std::collections::BTreeMap;
+
 /// Incremental converter that maps sorted UTF-8 byte offsets to UTF-16 code unit offsets in O(n).
 pub(crate) struct Utf16Mapper<'a> {
     text: &'a str,
@@ -42,6 +44,7 @@ impl<'a> Utf16Mapper<'a> {
 ///
 /// Returns `None` if `utf16_offset` exceeds the UTF-16 length of `text` or lands
 /// inside a UTF-16 surrogate pair (e.g., halfway through a 4-byte emoji).
+#[cfg(test)]
 pub(crate) fn utf16_to_utf8_offset(text: &str, utf16_offset: usize) -> Option<usize> {
     let mut current_utf16 = 0usize;
 
@@ -63,9 +66,120 @@ pub(crate) fn utf16_to_utf8_offset(text: &str, utf16_offset: usize) -> Option<us
     }
 }
 
+/// Resolves a batch of UTF-16 code unit offsets into UTF-8 byte offsets in a single
+/// `O(n + m log m)` pass over `text`.
+///
+/// Returns `None` if any requested offset exceeds the UTF-16 length of `text` or lands
+/// inside a UTF-16 surrogate pair (e.g., halfway through a 4-byte emoji).
+pub(crate) fn map_utf16_offsets_to_utf8(
+    text: &str,
+    offsets: &[usize],
+) -> Option<BTreeMap<usize, usize>> {
+    let mut resolved = BTreeMap::new();
+    if offsets.is_empty() {
+        return Some(resolved);
+    }
+
+    let mut sorted = offsets.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+
+    let mut target_idx = 0usize;
+    let mut current_utf16 = 0usize;
+
+    for (byte_idx, ch) in text.char_indices() {
+        if target_idx < sorted.len() && sorted[target_idx] < current_utf16 {
+            // Earlier offset landed inside a surrogate pair.
+            return None;
+        }
+        if target_idx < sorted.len() && sorted[target_idx] == current_utf16 {
+            resolved.insert(sorted[target_idx], byte_idx);
+            target_idx += 1;
+        }
+        if target_idx >= sorted.len() {
+            return Some(resolved);
+        }
+        current_utf16 += ch.len_utf16();
+    }
+
+    while target_idx < sorted.len() {
+        if sorted[target_idx] == current_utf16 {
+            resolved.insert(sorted[target_idx], text.len());
+            target_idx += 1;
+        } else {
+            return None;
+        }
+    }
+
+    Some(resolved)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn property_utf8_utf16_roundtrip_and_batch_equivalence() {
+        let alphabet: &[char] = &['a', 'Z', ' ', 'á', 'ñ', '€', '中', '🌳', '🔒', '\n'];
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next_u64 = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+
+        for _ in 0..120 {
+            let len = (next_u64() % 48) as usize;
+            let mut s = String::new();
+            let mut boundaries = vec![0usize];
+            for _ in 0..len {
+                let ch = alphabet[(next_u64() as usize) % alphabet.len()];
+                s.push(ch);
+                boundaries.push(s.len());
+            }
+
+            let mut mapper = Utf16Mapper::new(&s);
+            let utf16_units: Vec<u16> = s.encode_utf16().collect();
+            let mut u16_offsets = Vec::with_capacity(boundaries.len());
+
+            for &b in &boundaries {
+                let u16_off = mapper.utf8_to_utf16(b);
+                u16_offsets.push(u16_off);
+                assert_eq!(utf16_to_utf8_offset(&s, u16_off), Some(b));
+            }
+
+            let Some(batch) = map_utf16_offsets_to_utf8(&s, &u16_offsets) else {
+                panic!("batch UTF-16 mapping should succeed for valid boundaries");
+            };
+            for (&b, &u16_off) in boundaries.iter().zip(u16_offsets.iter()) {
+                assert_eq!(batch.get(&u16_off).copied(), Some(b));
+            }
+
+            // Slice equivalence check on pseudo-random spans.
+            if boundaries.len() >= 2 {
+                let i = (next_u64() as usize) % boundaries.len();
+                let j = (next_u64() as usize) % boundaries.len();
+                let (lo, hi) = if i <= j { (i, j) } else { (j, i) };
+                let utf8_slice = &s[boundaries[lo]..boundaries[hi]];
+                let u16_slice = &utf16_units[u16_offsets[lo]..u16_offsets[hi]];
+                assert_eq!(
+                    String::from_utf16(u16_slice).ok().as_deref(),
+                    Some(utf8_slice)
+                );
+            }
+
+            // Verify mid-surrogate rejection on every 4-byte emoji.
+            let mut cur_u16 = 0usize;
+            for ch in s.chars() {
+                if ch.len_utf16() == 2 {
+                    assert_eq!(utf16_to_utf8_offset(&s, cur_u16 + 1), None);
+                    assert_eq!(map_utf16_offsets_to_utf8(&s, &[cur_u16 + 1]), None);
+                }
+                cur_u16 += ch.len_utf16();
+            }
+        }
+    }
 
     #[test]
     fn maps_ascii_accents_and_surrogate_pair_emojis_accurately() {

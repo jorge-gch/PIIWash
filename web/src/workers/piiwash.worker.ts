@@ -16,14 +16,19 @@ import type {
   WorkerResponse,
 } from '../types/piiwash';
 
-let initialized = false;
+let initPromise: Promise<void> | null = null;
 let session: PiiWashSession | null = null;
 
 async function ensureInitialized(): Promise<PiiWashSession> {
-  if (!initialized) {
-    await initWasm();
-    initialized = true;
+  if (!initPromise) {
+    initPromise = initWasm()
+      .then(() => undefined)
+      .catch((err: unknown) => {
+        initPromise = null;
+        throw err;
+      });
   }
+  await initPromise;
   if (!session) {
     session = new PiiWashSession();
   }

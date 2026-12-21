@@ -36,6 +36,9 @@ export function AnnotatedPreview({
   let cursor = 0;
 
   for (const det of ordered) {
+    if (det.start_utf16 < cursor) {
+      continue;
+    }
     if (det.start_utf16 > cursor) {
       nodes.push(<span key={`txt-${cursor}`}>{text.slice(cursor, det.start_utf16)}</span>);
     }
@@ -43,6 +46,9 @@ export function AnnotatedPreview({
     const fragment = text.slice(det.start_utf16, det.end_utf16);
     const isExcluded = excludedIds.has(det.id);
     const colorClass = categoryHighlightClass(det.category);
+    const stateLabel = isExcluded
+      ? t.preview.titleExcluded(det.category)
+      : t.preview.titleIncluded(det.category);
 
     nodes.push(
       <button
@@ -51,9 +57,8 @@ export function AnnotatedPreview({
         onClick={() => onToggleDetection(det.id)}
         data-excluded={isExcluded ? 'true' : 'false'}
         aria-pressed={!isExcluded}
-        title={
-          isExcluded ? t.preview.titleExcluded(det.category) : t.preview.titleIncluded(det.category)
-        }
+        aria-label={`${fragment} (${stateLabel})`}
+        title={stateLabel}
         className={`entity-mark ${colorClass}`}
       >
         {fragment}
@@ -72,6 +77,8 @@ export function AnnotatedPreview({
 
   return (
     <div
+      role="region"
+      translate="no"
       aria-label={t.preview.ariaLabel}
       className="font-doc min-h-64 max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded border border-[#D8E0EB] bg-white p-4 text-[13px] leading-relaxed text-[#132238]"
     >

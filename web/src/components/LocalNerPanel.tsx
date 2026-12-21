@@ -41,7 +41,7 @@ export function LocalNerPanel({
               <span>{t.ner.toggleLabel}</span>
             </label>
 
-            <span className="text-xs text-[#52627A]">
+            <span role="status" aria-live="polite" className="text-xs text-[#52627A]">
               {isLoading && t.ner.loadingStatus}
               {isReady &&
                 ner.modelInfo &&

@@ -27,6 +27,7 @@ interface PendingCall {
 export class PiiWashWorkerClient {
   private readonly worker: Worker;
   private nextId = 1;
+  private disposed = false;
   private readonly pending = new Map<number, PendingCall>();
 
   constructor(worker?: Worker) {
@@ -49,8 +50,17 @@ export class PiiWashWorkerClient {
       }
     };
 
-    this.worker.onerror = () => {
-      const err = new Error('Local WebAssembly worker encountered an unexpected error');
+    this.worker.onerror = (event: ErrorEvent) => {
+      const detail = event?.message ? `: ${event.message}` : '';
+      const err = new Error(`Local WebAssembly worker encountered an unexpected error${detail}`);
+      for (const entry of this.pending.values()) {
+        entry.reject(err);
+      }
+      this.pending.clear();
+    };
+
+    this.worker.onmessageerror = () => {
+      const err = new Error('Local WebAssembly worker returned an unreadable message');
       for (const entry of this.pending.values()) {
         entry.reject(err);
       }
@@ -59,6 +69,9 @@ export class PiiWashWorkerClient {
   }
 
   private call<T>(requestWithoutId: WorkerRequestBody): Promise<T> {
+    if (this.disposed) {
+      return Promise.reject(new Error('Worker client has been disposed'));
+    }
     const id = this.nextId++;
     const payload: WorkerRequest = { ...requestWithoutId, id };
 
@@ -142,6 +155,7 @@ export class PiiWashWorkerClient {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.worker.terminate();
     const err = new Error('Worker terminated');
     for (const entry of this.pending.values()) {

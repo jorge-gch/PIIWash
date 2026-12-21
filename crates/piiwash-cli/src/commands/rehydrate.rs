@@ -4,6 +4,7 @@ use std::fs;
 use std::process::ExitCode;
 
 use piiwash_core::{decrypt_session, rehydrate};
+use zeroize::Zeroize;
 
 use crate::cli::RehydrateArgs;
 use crate::error::{CliError, CliResult};
@@ -19,9 +20,11 @@ pub fn run(args: &RehydrateArgs, quiet: bool) -> CliResult<ExitCode> {
     let session = decrypt_session(&envelope, &passphrase)?;
 
     let input = read_input(args.input.as_deref())?;
-    let report = rehydrate(&input, &session);
+    let mut report = rehydrate(&input, &session);
 
-    write_output(args.output.as_deref(), &report.text)?;
+    let write_res = write_output(args.output.as_deref(), &report.text);
+    report.text.zeroize();
+    write_res?;
 
     if !quiet {
         eprintln!(

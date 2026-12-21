@@ -156,6 +156,7 @@ export function PrivacySettingsPanel({
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
           aria-expanded={isOpen}
+          aria-controls="privacy-settings-panel"
           className="flex w-full items-center justify-between py-3 text-left text-sm font-medium text-[#132238] hover:text-[#1B56B8]"
         >
           <span>
@@ -167,7 +168,10 @@ export function PrivacySettingsPanel({
         </button>
 
         {isOpen && (
-          <div className="grid gap-6 border-t border-[#D8E0EB] py-5 lg:grid-cols-12">
+          <div
+            id="privacy-settings-panel"
+            className="grid gap-6 border-t border-[#D8E0EB] py-5 lg:grid-cols-12"
+          >
             <div className="space-y-3 lg:col-span-6">
               <h3 className="text-xs font-semibold text-[#132238]">{t.settings.builtinHeading}</h3>
               <div className="grid gap-2.5 sm:grid-cols-2">
@@ -210,6 +214,8 @@ export function PrivacySettingsPanel({
                   />
                   <input
                     type="text"
+                    spellCheck={false}
+                    autoComplete="off"
                     value={regexPattern}
                     onChange={(e) => setRegexPattern(e.target.value)}
                     placeholder={t.settings.regexPatternPlaceholder}
@@ -223,7 +229,11 @@ export function PrivacySettingsPanel({
                     {t.settings.addRuleBtn}
                   </button>
                 </form>
-                {regexError && <p className="mt-1 text-xs text-[#B42318]">{regexError}</p>}
+                {regexError && (
+                  <p role="alert" className="mt-1 text-xs text-[#B42318]">
+                    {regexError}
+                  </p>
+                )}
               </div>
 
               {config.custom_rules.length > 0 && (
@@ -369,7 +379,11 @@ export function PrivacySettingsPanel({
                       {t.settings.loadSamplePackBtn}
                     </button>
                   </div>
-                  {packStatus && <p className="mt-1.5 text-xs text-[#1B56B8]">{packStatus}</p>}
+                  {packStatus && (
+                    <p role="status" aria-live="polite" className="mt-1.5 text-xs text-[#1B56B8]">
+                      {packStatus}
+                    </p>
+                  )}
                   {packError && (
                     <p role="alert" className="mt-1.5 text-xs text-[#B42318]">
                       {packError}

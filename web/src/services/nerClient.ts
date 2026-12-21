@@ -32,6 +32,7 @@ export interface LocalNerApi {
 export class NerWorkerClient implements LocalNerApi {
   private readonly worker: Worker;
   private nextId = 1;
+  private disposed = false;
   private readonly pending = new Map<number, PendingCall>();
 
   constructor(worker?: Worker) {
@@ -54,8 +55,17 @@ export class NerWorkerClient implements LocalNerApi {
       }
     };
 
-    this.worker.onerror = () => {
-      const err = new Error('Local ONNX NER worker encountered an unexpected error');
+    this.worker.onerror = (event: ErrorEvent) => {
+      const detail = event?.message ? `: ${event.message}` : '';
+      const err = new Error(`Local ONNX NER worker encountered an unexpected error${detail}`);
+      for (const entry of this.pending.values()) {
+        entry.reject(err);
+      }
+      this.pending.clear();
+    };
+
+    this.worker.onmessageerror = () => {
+      const err = new Error('Local ONNX NER worker returned an unreadable message');
       for (const entry of this.pending.values()) {
         entry.reject(err);
       }
@@ -64,6 +74,9 @@ export class NerWorkerClient implements LocalNerApi {
   }
 
   private call<T>(body: NerWorkerRequestBody, transfer?: Transferable[]): Promise<T> {
+    if (this.disposed) {
+      return Promise.reject(new Error('NER worker client has been disposed'));
+    }
     const id = this.nextId++;
     const payload: NerWorkerRequest = { ...body, id };
 
@@ -111,6 +124,7 @@ export class NerWorkerClient implements LocalNerApi {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.worker.terminate();
     const err = new Error('NER worker terminated');
     for (const entry of this.pending.values()) {

@@ -104,4 +104,14 @@ describe('PiiWashWorkerClient', () => {
     vi.restoreAllMocks();
     client.dispose();
   });
+
+  it('rejects in-flight and subsequent calls after dispose()', async () => {
+    const mock = new MockWorker();
+    const client = new PiiWashWorkerClient(mock as unknown as Worker);
+
+    const inflight = client.init();
+    client.dispose();
+    await expect(inflight).rejects.toThrow(/terminated/i);
+    await expect(client.init()).rejects.toThrow(/disposed/i);
+  });
 });

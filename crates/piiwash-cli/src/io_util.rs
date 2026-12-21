@@ -70,21 +70,21 @@ pub fn write_secret_file(path: &Path, content: &str) -> CliResult<()> {
         source,
     })?;
 
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let perms = fs::Permissions::from_mode(0o600);
+        file.set_permissions(perms).map_err(|source| CliError::Io {
+            context: "setting permissions on session map file",
+            source,
+        })?;
+    }
+
     file.write_all(content.as_bytes())
         .map_err(|source| CliError::Io {
             context: "writing encrypted session map file",
             source,
         })?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = fs::Permissions::from_mode(0o600);
-        fs::set_permissions(path, perms).map_err(|source| CliError::Io {
-            context: "setting permissions on session map file",
-            source,
-        })?;
-    }
 
     Ok(())
 }
@@ -100,25 +100,30 @@ pub fn read_passphrase(
     confirm: bool,
 ) -> CliResult<Zeroizing<String>> {
     if let Some(path) = passphrase_file {
-        let raw = Zeroizing::new(fs::read_to_string(path).map_err(|source| CliError::Io {
+        let mut raw = Zeroizing::new(fs::read_to_string(path).map_err(|source| CliError::Io {
             context: "reading passphrase file",
             source,
         })?);
-        let trimmed = Zeroizing::new(raw.trim_end_matches(['\r', '\n']).to_owned());
-        if trimmed.is_empty() {
+        while raw.ends_with(['\r', '\n']) {
+            raw.pop();
+        }
+        if raw.is_empty() {
             return Err(CliError::Passphrase("passphrase file is empty".to_owned()));
         }
-        return Ok(trimmed);
+        return Ok(raw);
     }
 
     if let Ok(env_val) = std::env::var(PASSPHRASE_ENV_VAR) {
-        let trimmed = Zeroizing::new(env_val.trim_end_matches(['\r', '\n']).to_owned());
-        if trimmed.is_empty() {
+        let mut env_zero = Zeroizing::new(env_val);
+        while env_zero.ends_with(['\r', '\n']) {
+            env_zero.pop();
+        }
+        if env_zero.is_empty() {
             return Err(CliError::Passphrase(format!(
                 "{PASSPHRASE_ENV_VAR} is set but empty"
             )));
         }
-        return Ok(trimmed);
+        return Ok(env_zero);
     }
 
     let first = Zeroizing::new(

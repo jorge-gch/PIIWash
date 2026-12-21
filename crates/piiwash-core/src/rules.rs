@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine::Engine;
+use crate::detector::custom::CustomRuleDetector;
 use crate::error::{PiiWashError, Result};
 use crate::types::{CustomRule, DetectorConfig, TokenLocale};
 
@@ -184,8 +184,8 @@ impl RulePack {
             validate_custom_rule_bounds(rule)?;
         }
 
-        // Compile via Engine to enforce linear-time regex syntax and size limits.
-        let _ = Engine::new(&self.to_detector_config())?;
+        // Compile custom rules directly to enforce linear-time regex syntax and size limits.
+        let _ = CustomRuleDetector::from_rules(&self.detectors.custom_rules)?;
         Ok(())
     }
 
@@ -279,7 +279,7 @@ fn validate_custom_rule_bounds(rule: &CustomRule) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::TransformMode;
+    use crate::engine::{Engine, TransformMode};
     use crate::types::EntityType;
 
     #[test]

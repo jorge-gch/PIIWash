@@ -57,7 +57,96 @@ describe('PWA offline cache policy & Service Worker generator', () => {
     expect(sw).toContain('/assets/piiwash_wasm_bg-1.wasm');
     expect(sw).toContain("event.data.type === 'SKIP_WAITING'");
     expect(sw).toContain("response.type === 'basic'");
+    expect(sw).toContain("contentType.includes('text/html')");
+    expect(sw).toContain("navUrl.pathname === '/' || navUrl.pathname === '/index.html'");
     expect(sw).not.toContain('http://');
     expect(sw).not.toContain('https://');
+  });
+
+  it('guards navigateNetworkFirst against poisoning /index.html with non-HTML responses', async () => {
+    const sw = buildServiceWorkerSource('abc123def456', ['/', '/index.html']);
+    const listeners = new Map<string, (event: unknown) => void>();
+    const putCalls: Array<{ key: unknown; body: string }> = [];
+    const mockCache = {
+      put: async (key: unknown, response: Response) => {
+        putCalls.push({ key, body: await response.text() });
+      },
+      match: async () => undefined,
+      addAll: async () => undefined,
+    };
+
+    const selfMock = {
+      location: { origin: ORIGIN },
+      addEventListener: (name: string, fn: (event: unknown) => void) => {
+        listeners.set(name, fn);
+      },
+      skipWaiting: () => undefined,
+      clients: { claim: () => Promise.resolve() },
+    };
+
+    const cachesMock = {
+      open: async () => mockCache,
+      keys: async () => [],
+      delete: async () => true,
+    };
+
+    const fetchMock = async (req: Request) => {
+      const url = new URL(req.url);
+      if (url.pathname === '/manifest.webmanifest') {
+        return {
+          ok: true,
+          type: 'basic',
+          headers: new Headers({ 'content-type': 'application/manifest+json' }),
+          clone: () => new Response('{"name":"PIIWash"}'),
+          text: async () => '{"name":"PIIWash"}',
+        };
+      }
+      return {
+        ok: true,
+        type: 'basic',
+        headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+        clone: () => new Response('<html>ok</html>'),
+        text: async () => '<html>ok</html>',
+      };
+    };
+
+    // Execute generated SW script in an isolated function scope.
+    const runner = new Function('self', 'caches', 'fetch', sw);
+    runner(selfMock, cachesMock, fetchMock);
+
+    const fetchListener = listeners.get('fetch');
+    expect(fetchListener).toBeDefined();
+
+    // Non-HTML navigation to /manifest.webmanifest must NOT overwrite /index.html in APP_CACHE.
+    let manifestResponse: Promise<Response> | undefined;
+    fetchListener?.({
+      request: { mode: 'navigate', method: 'GET', url: `${ORIGIN}/manifest.webmanifest` },
+      respondWith: (p: Promise<Response>) => {
+        manifestResponse = p;
+      },
+    });
+    await manifestResponse;
+    expect(putCalls.filter((c) => c.key === '/index.html')).toHaveLength(0);
+
+    // Non-allowlisted navigation must NOT be intercepted at all.
+    let apiResponded = false;
+    fetchListener?.({
+      request: { mode: 'navigate', method: 'GET', url: `${ORIGIN}/api/upload` },
+      respondWith: () => {
+        apiResponded = true;
+      },
+    });
+    expect(apiResponded).toBe(false);
+
+    // Same-origin root HTML navigation IS handled and cached into /index.html.
+    let pendingResponse: Promise<Response> | undefined;
+    fetchListener?.({
+      request: { mode: 'navigate', method: 'GET', url: `${ORIGIN}/` },
+      respondWith: (p: Promise<Response>) => {
+        pendingResponse = p;
+      },
+    });
+    await pendingResponse;
+    expect(putCalls.filter((c) => c.key === '/index.html')).toHaveLength(1);
   });
 });

@@ -28,6 +28,7 @@ export interface PopupEngineApi {
   exportEncryptedSession: (passphrase: string) => Promise<string>;
   importEncryptedSession: (envelopeJson: string, passphrase: string) => Promise<EngineStatus>;
   clearSession: () => Promise<EngineStatus>;
+  dispose?: () => void;
 }
 
 /**
@@ -36,14 +37,19 @@ export interface PopupEngineApi {
  * `chrome.storage`, `localStorage`, or network endpoints).
  */
 export class ExtensionWasmEngine implements PopupEngineApi {
-  private initialized = false;
+  private initPromise: Promise<void> | null = null;
   private session: PiiWashSession | null = null;
 
   private async ensureSession(): Promise<PiiWashSession> {
-    if (!this.initialized) {
-      await initWasm();
-      this.initialized = true;
+    if (!this.initPromise) {
+      this.initPromise = initWasm()
+        .then(() => undefined)
+        .catch((err: unknown) => {
+          this.initPromise = null;
+          throw err;
+        });
     }
+    await this.initPromise;
     if (!this.session) {
       this.session = new PiiWashSession();
     }
@@ -103,5 +109,13 @@ export class ExtensionWasmEngine implements PopupEngineApi {
       hasSession: false,
       sessionEntryCount: 0,
     };
+  }
+
+  dispose(): void {
+    if (this.session) {
+      this.session.clear_session();
+      this.session.free();
+      this.session = null;
+    }
   }
 }

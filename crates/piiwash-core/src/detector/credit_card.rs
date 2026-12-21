@@ -3,6 +3,7 @@
 use std::sync::OnceLock;
 
 use regex::Regex;
+use zeroize::Zeroizing;
 
 use crate::detector::{Detector, followed_by_word_char, preceded_by_word_char};
 use crate::types::{Confidence, Detection, EntityType, Span};
@@ -138,15 +139,33 @@ impl Detector for CreditCardDetector {
             }
 
             let raw = m.as_str();
-            let digits: String = raw.chars().filter(char::is_ascii_digit).collect();
-            if !(13..=19).contains(&digits.len()) || Self::all_same_digit(&digits) {
+            let mut digits_buf = Zeroizing::new([0u8; 19]);
+            let mut digit_len = 0usize;
+            let mut too_long = false;
+            for b in raw.bytes() {
+                if b.is_ascii_digit() {
+                    if digit_len >= digits_buf.len() {
+                        too_long = true;
+                        break;
+                    }
+                    digits_buf[digit_len] = b;
+                    digit_len += 1;
+                }
+            }
+            if too_long || !(13..=19).contains(&digit_len) {
                 continue;
             }
-            if !is_valid_luhn(&digits) {
+            let Ok(digits) = std::str::from_utf8(&digits_buf[..digit_len]) else {
+                continue;
+            };
+            if Self::all_same_digit(digits) {
+                continue;
+            }
+            if !is_valid_luhn(digits) {
                 continue;
             }
 
-            let known_network = matches_known_card_network(&digits);
+            let known_network = matches_known_card_network(digits);
             let has_card_separators = raw.contains(' ') || raw.contains('-');
 
             // Require either a known card network or standard card grouping separators to limit

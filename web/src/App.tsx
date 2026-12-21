@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnonymizeWorkspace } from './components/AnonymizeWorkspace';
 import { RehydrateWorkspace } from './components/RehydrateWorkspace';
 import { TopBar, type ActiveTab } from './components/TopBar';
@@ -31,6 +31,19 @@ function AppShell({ engineClient, nerClient }: Omit<AppProps, 'initialLocale'>) 
   const [config, setConfig] = useState<DetectorConfig>(DEFAULT_DETECTOR_CONFIG);
   const [formatOptions, setFormatOptions] = useState<FormatOptions>(DEFAULT_FORMAT_OPTIONS);
 
+  const hasActiveSession = engine.status?.hasSession ?? false;
+  useEffect(() => {
+    if (!hasActiveSession) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [hasActiveSession]);
+
   return (
     <div className="flex min-h-screen flex-col bg-[#F5F7FA] text-[#132238]">
       <TopBar
@@ -54,22 +67,29 @@ function AppShell({ engineClient, nerClient }: Omit<AppProps, 'initialLocale'>) 
       )}
 
       <main className="flex flex-1 flex-col">
-        {activeTab === 'anonymize' ? (
-          <AnonymizeWorkspace
-            engine={engine}
-            ner={ner}
-            cachedModelFiles={pwa.cachedModelFiles}
-            onRefreshModelCache={pwa.refreshModelCache}
-            onClearModelCache={pwa.clearModelCache}
-            config={config}
-            onChangeConfig={setConfig}
-            formatOptions={formatOptions}
-            onChangeFormatOptions={setFormatOptions}
-            onGoToRehydrate={() => setActiveTab('rehydrate')}
-          />
-        ) : (
-          <RehydrateWorkspace engine={engine} />
-        )}
+        <div
+          id="panel-workspace"
+          role="tabpanel"
+          aria-labelledby={activeTab === 'anonymize' ? 'tab-anonymize' : 'tab-rehydrate'}
+          className="flex flex-1 flex-col"
+        >
+          {activeTab === 'anonymize' ? (
+            <AnonymizeWorkspace
+              engine={engine}
+              ner={ner}
+              cachedModelFiles={pwa.cachedModelFiles}
+              onRefreshModelCache={pwa.refreshModelCache}
+              onClearModelCache={pwa.clearModelCache}
+              config={config}
+              onChangeConfig={setConfig}
+              formatOptions={formatOptions}
+              onChangeFormatOptions={setFormatOptions}
+              onGoToRehydrate={() => setActiveTab('rehydrate')}
+            />
+          ) : (
+            <RehydrateWorkspace engine={engine} />
+          )}
+        </div>
       </main>
     </div>
   );

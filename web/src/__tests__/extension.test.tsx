@@ -127,7 +127,10 @@ describe('Browser Extension (Manifest V3) security and Popup UI', () => {
 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(localSetSpy).not.toHaveBeenCalled();
-    fetchSpy.mockRestore();
-    localSetSpy.mockRestore();
+    expect(screen.getByLabelText(/Local passphrase for \.piiwash\.enc/i)).toHaveAttribute(
+      'autocomplete',
+      'off',
+    );
+    expect(screen.getByLabelText(/Restored output/i)).toHaveAttribute('translate', 'no');
   });
 });

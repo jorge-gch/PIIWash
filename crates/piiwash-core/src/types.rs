@@ -76,6 +76,8 @@ impl EntityType {
                     .collect();
                 if sanitized.is_empty() {
                     Cow::Borrowed("CUSTOM")
+                } else if !sanitized.as_bytes()[0].is_ascii_uppercase() {
+                    Cow::Owned(format!("CUSTOM_{sanitized}"))
                 } else {
                     Cow::Owned(sanitized)
                 }
@@ -141,7 +143,7 @@ impl Span {
     /// Returns the length of this span in UTF-8 bytes.
     #[must_use]
     pub const fn len(&self) -> usize {
-        self.end - self.start
+        self.end.saturating_sub(self.start)
     }
 
     /// Returns `true` if the span has zero length.

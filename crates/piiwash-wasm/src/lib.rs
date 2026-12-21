@@ -14,8 +14,9 @@ use piiwash_core::{
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
+use zeroize::Zeroizing;
 
-use crate::utf16::{Utf16Mapper, utf16_to_utf8_offset};
+use crate::utf16::{Utf16Mapper, map_utf16_offsets_to_utf8};
 
 /// Detection payload exposed to TypeScript with both UTF-8 and UTF-16 offsets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -261,8 +262,9 @@ impl PiiWashSession {
     ///
     /// # Errors
     /// Returns a sanitized error if no session is active, passphrase is empty, or encryption fails.
-    pub fn export_encrypted_session(&self, passphrase: &str) -> Result<String, JsValue> {
-        self.export_encrypted_internal(passphrase).map_err(js_err)
+    pub fn export_encrypted_session(&self, passphrase: String) -> Result<String, JsValue> {
+        let passphrase = Zeroizing::new(passphrase);
+        self.export_encrypted_internal(&passphrase).map_err(js_err)
     }
 
     /// Decrypts a `.piiwash.enc` JSON envelope and loads the session map into WASM memory,
@@ -273,9 +275,10 @@ impl PiiWashSession {
     pub fn import_encrypted_session(
         &mut self,
         envelope_json: &str,
-        passphrase: &str,
+        passphrase: String,
     ) -> Result<usize, JsValue> {
-        self.import_encrypted_internal(envelope_json, passphrase)
+        let passphrase = Zeroizing::new(passphrase);
+        self.import_encrypted_internal(envelope_json, &passphrase)
             .map_err(js_err)
     }
 }
@@ -418,13 +421,21 @@ fn analyze_with_external_internal(
     external: Vec<ExternalWasmDetection>,
 ) -> Result<Vec<WasmDetection>, String> {
     let engine = Engine::new(config).map_err(|e| e.to_string())?;
-    let mut core_external = Vec::with_capacity(external.len());
+    let mut offsets = Vec::with_capacity(external.len() * 2);
+    for ext in &external {
+        offsets.push(ext.start_utf16);
+        offsets.push(ext.end_utf16);
+    }
+    let Some(offset_map) = map_utf16_offsets_to_utf8(text, &offsets) else {
+        return Err("invalid external detection UTF-16 offset".to_owned());
+    };
 
+    let mut core_external = Vec::with_capacity(external.len());
     for ext in external {
-        let Some(start_utf8) = utf16_to_utf8_offset(text, ext.start_utf16) else {
+        let Some(&start_utf8) = offset_map.get(&ext.start_utf16) else {
             return Err("invalid external detection start UTF-16 offset".to_owned());
         };
-        let Some(end_utf8) = utf16_to_utf8_offset(text, ext.end_utf16) else {
+        let Some(&end_utf8) = offset_map.get(&ext.end_utf16) else {
             return Err("invalid external detection end UTF-16 offset".to_owned());
         };
         let span = Span::new(start_utf8, end_utf8).map_err(|e| e.to_string())?;

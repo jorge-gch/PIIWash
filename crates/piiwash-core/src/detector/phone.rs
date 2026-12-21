@@ -54,17 +54,19 @@ impl PhoneDetector {
     }
 
     fn is_likely_date(candidate: &str) -> bool {
-        let parts: Vec<&str> = candidate.split(['-', '.', '/']).collect();
-        if parts.len() != 3 {
-            return false;
-        }
-        let Ok(a) = parts[0].parse::<u32>() else {
-            return false;
-        };
-        let Ok(b) = parts[1].parse::<u32>() else {
+        let mut parts = candidate.split(['-', '.', '/']);
+        let (Some(p0), Some(p1), Some(p2), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
             return false;
         };
-        let Ok(c) = parts[2].parse::<u32>() else {
+        let Ok(a) = p0.parse::<u32>() else {
+            return false;
+        };
+        let Ok(b) = p1.parse::<u32>() else {
+            return false;
+        };
+        let Ok(c) = p2.parse::<u32>() else {
             return false;
         };
         let iso_like = (1900..=2100).contains(&a) && (1..=12).contains(&b) && (1..=31).contains(&c);

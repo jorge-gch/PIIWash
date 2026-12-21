@@ -50,16 +50,28 @@ fn context_doc_regex() -> Option<&'static Regex> {
 /// Validates the official modulo-23 control letter of a Spanish DNI or NIE.
 #[must_use]
 pub fn is_valid_spanish_dni_nie(number_part: &str, nie_prefix: Option<char>, letter: char) -> bool {
-    let prefix_digit = match nie_prefix {
-        None => "",
-        Some('X') => "0",
-        Some('Y') => "1",
-        Some('Z') => "2",
+    let prefix_val: usize = match nie_prefix {
+        None | Some('X') => 0,
+        Some('Y') => 1,
+        Some('Z') => 2,
         Some(_) => return false,
     };
-    let full = format!("{prefix_digit}{number_part}");
-    let Ok(num) = full.parse::<usize>() else {
+    if number_part.is_empty() || !number_part.bytes().all(|b| b.is_ascii_digit()) {
         return false;
+    }
+    let Ok(base_num) = number_part.parse::<usize>() else {
+        return false;
+    };
+    let num = if nie_prefix.is_some() {
+        let Some(offset) = prefix_val.checked_mul(10_000_000) else {
+            return false;
+        };
+        let Some(total) = offset.checked_add(base_num) else {
+            return false;
+        };
+        total
+    } else {
+        base_num
     };
     let expected = DNI_LETTERS[num % 23] as char;
     expected == letter

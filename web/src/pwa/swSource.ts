@@ -82,7 +82,8 @@ async function navigateNetworkFirst(request) {
   const cache = await caches.open(APP_CACHE);
   try {
     const response = await fetch(request);
-    if (response.ok && response.type === 'basic') {
+    const contentType = response.headers.get('content-type') || '';
+    if (response.ok && response.type === 'basic' && contentType.includes('text/html')) {
       await cache.put('/index.html', response.clone());
     }
     return response;
@@ -96,8 +97,14 @@ async function navigateNetworkFirst(request) {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.mode === 'navigate') {
-    event.respondWith(navigateNetworkFirst(request));
-    return;
+    const navUrl = new URL(request.url);
+    if (
+      navUrl.origin === self.location.origin &&
+      (navUrl.pathname === '/' || navUrl.pathname === '/index.html')
+    ) {
+      event.respondWith(navigateNetworkFirst(request));
+      return;
+    }
   }
 
   const bucket = classifyRequest(request);

@@ -71,6 +71,7 @@ describe('Web security and privacy guarantees', () => {
     expect(PRODUCTION_CSP).toContain("manifest-src 'self'");
     expect(PRODUCTION_CSP).toContain("worker-src 'self'");
     expect(PRODUCTION_CSP).toContain("style-src 'self'");
+    expect(PRODUCTION_CSP).toContain("frame-src 'none'");
     expect(PRODUCTION_CSP).toContain("object-src 'none'");
     expect(PRODUCTION_CSP).toContain("script-src 'self' 'wasm-unsafe-eval'");
 

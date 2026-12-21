@@ -63,6 +63,7 @@ export function AnonymizeWorkspace({
   const [copied, setCopied] = useState(false);
   const [quickTerm, setQuickTerm] = useState('');
   const [isDragging, setIsDragging] = useState(false);
+  const [isNerDetecting, setIsNerDetecting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -155,7 +156,8 @@ export function AnonymizeWorkspace({
     try {
       let found: WasmDetection[];
       if (ner.enabled && ner.lifecycle === 'ready') {
-        const nerRes = await ner.detect(inputText);
+        setIsNerDetecting(true);
+        const nerRes = await ner.detect(inputText).finally(() => setIsNerDetecting(false));
         found = await engine.analyzeWithExternal(inputText, effectiveConfig, nerRes.detections);
       } else {
         found = await engine.analyze(inputText, effectiveConfig);
@@ -194,7 +196,8 @@ export function AnonymizeWorkspace({
         const res = await engine.applyReviewed(inputText, approved, currentMode, locale);
         setResult(res);
       } else if (format === 'plain' && ner.enabled && ner.lifecycle === 'ready') {
-        const nerRes = await ner.detect(inputText);
+        setIsNerDetecting(true);
+        const nerRes = await ner.detect(inputText).finally(() => setIsNerDetecting(false));
         const merged = await engine.analyzeWithExternal(
           inputText,
           effectiveConfig,
@@ -271,6 +274,7 @@ export function AnonymizeWorkspace({
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={format === tab.id}
                   onClick={() => {
                     setFormat(tab.id);
                     setDetections(null);
@@ -297,6 +301,7 @@ export function AnonymizeWorkspace({
             >
               <button
                 type="button"
+                aria-pressed={!isIrreversible}
                 onClick={() => setModeKind('reversible')}
                 className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                   !isIrreversible
@@ -308,6 +313,7 @@ export function AnonymizeWorkspace({
               </button>
               <button
                 type="button"
+                aria-pressed={isIrreversible}
                 onClick={() => setModeKind('irreversible')}
                 className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                   isIrreversible
@@ -408,9 +414,14 @@ export function AnonymizeWorkspace({
             </div>
 
             {format === 'plain' && detections !== null && (
-              <div className="inline-flex rounded border border-[#D8E0EB] bg-white p-0.5 text-xs">
+              <div
+                role="group"
+                aria-label={t.preview.ariaLabel}
+                className="inline-flex rounded border border-[#D8E0EB] bg-white p-0.5 text-xs"
+              >
                 <button
                   type="button"
+                  aria-pressed={leftView === 'edit'}
                   onClick={() => setLeftView('edit')}
                   className={`rounded px-2.5 py-1 font-medium ${
                     leftView === 'edit' ? 'bg-[#132238] text-white' : 'text-[#52627A]'
@@ -420,6 +431,7 @@ export function AnonymizeWorkspace({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={leftView === 'review'}
                   onClick={() => setLeftView('review')}
                   className={`rounded px-2.5 py-1 font-medium ${
                     leftView === 'review' ? 'bg-[#132238] text-white' : 'text-[#52627A]'
@@ -456,7 +468,13 @@ export function AnonymizeWorkspace({
                 <button
                   type="button"
                   onClick={() => void handleAnalyze()}
-                  disabled={!engine.isReady || engine.isBusy || !inputText.trim()}
+                  disabled={
+                    !engine.isReady ||
+                    engine.isBusy ||
+                    isNerDetecting ||
+                    ner.lifecycle === 'loading' ||
+                    !inputText.trim()
+                  }
                   className="rounded border border-[#132238] bg-white px-3.5 py-2 text-xs font-medium text-[#132238] hover:bg-[#132238] hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {t.anonymize.analyzeAndReview}
@@ -465,7 +483,13 @@ export function AnonymizeWorkspace({
               <button
                 type="button"
                 onClick={() => void handleApplyTransform()}
-                disabled={!engine.isReady || engine.isBusy || !inputText.trim()}
+                disabled={
+                  !engine.isReady ||
+                  engine.isBusy ||
+                  isNerDetecting ||
+                  ner.lifecycle === 'loading' ||
+                  !inputText.trim()
+                }
                 className={`rounded px-4 py-2 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-45 ${
                   isIrreversible
                     ? 'bg-[#B42318] hover:bg-[#911b12]'
@@ -634,6 +658,7 @@ export function AnonymizeWorkspace({
 
           <pre
             aria-label={t.anonymize.outputPreAria}
+            translate="no"
             className="font-doc min-h-64 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded border border-[#D8E0EB] bg-white p-4 text-[13px] leading-relaxed text-[#132238]"
           >
             {result ? (
@@ -646,7 +671,11 @@ export function AnonymizeWorkspace({
           </pre>
 
           {result && result.warnings.length > 0 && (
-            <div className="rounded border border-amber-600/30 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded border border-amber-600/30 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            >
               <p className="font-medium">{t.anonymize.warningsHeading}</p>
               <ul className="mt-1 list-disc pl-4">
                 {result.warnings.map((w, idx) => (
@@ -664,13 +693,13 @@ export function AnonymizeWorkspace({
                 <div className="flex flex-wrap gap-6 text-xs">
                   <div>
                     <span className="block text-[#52627A]">{t.anonymize.statsReplacements}</span>
-                    <span className="text-lg font-semibold text-[#132238]">
+                    <span className="text-lg font-semibold tabular-nums text-[#132238]">
                       {result.stats.total_replacements}
                     </span>
                   </div>
                   <div>
                     <span className="block text-[#52627A]">{t.anonymize.statsUnique}</span>
-                    <span className="text-lg font-semibold text-[#132238]">
+                    <span className="text-lg font-semibold tabular-nums text-[#132238]">
                       {result.stats.unique_entities}
                     </span>
                   </div>

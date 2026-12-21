@@ -36,3 +36,7 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Agent skills
+/.agents/
+/skills-lock.json

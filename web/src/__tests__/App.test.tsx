@@ -120,57 +120,72 @@ describe('PIIWash Web App', () => {
       session_entry_count: 1,
     });
 
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
       configurable: true,
     });
 
-    render(<App engineClient={engine} initialLocale="es" />);
+    try {
+      render(<App engineClient={engine} initialLocale="es" />);
 
-    await waitFor(() => {
-      expect(screen.getByText(/Motor local WebAssembly v0.1.0/i)).toBeInTheDocument();
-    });
+      await waitFor(() => {
+        expect(screen.getByText(/Motor local WebAssembly v0.1.0/i)).toBeInTheDocument();
+      });
 
-    const textarea = screen.getByLabelText(/Contenido original a anonimizar/i);
-    fireEvent.change(textarea, { target: { value: sampleInput } });
+      const textarea = screen.getByLabelText(/Contenido original a anonimizar/i);
+      fireEvent.change(textarea, { target: { value: sampleInput } });
 
-    fireEvent.click(screen.getByRole('button', { name: /Analizar y revisar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Analizar y revisar/i }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Detecciones encontradas \(2 activas de 2\)/i)).toBeInTheDocument();
-    });
+      await waitFor(() => {
+        expect(screen.getByText(/Detecciones encontradas \(2 activas de 2\)/i)).toBeInTheDocument();
+      });
 
-    // Exclude the IP detection via checkbox in the review list (skipping the NER opt-in toggle).
-    const reviewCheckboxes = screen
-      .getAllByRole('checkbox')
-      .filter((el) => !el.closest('section[aria-label*="NER"]'));
-    expect(reviewCheckboxes).toHaveLength(2);
-    fireEvent.click(reviewCheckboxes[1]);
+      // Verify accessible region semantics and highlight toggle state.
+      const previewRegion = screen.getByRole('region', { name: /Vista previa/i });
+      expect(previewRegion).toHaveAttribute('translate', 'no');
+      const emailMark = screen.getByRole('button', { name: /ana@example\.com/i });
+      expect(emailMark).toHaveAttribute('aria-pressed', 'true');
 
-    expect(screen.getByText(/Detecciones encontradas \(1 activas de 2\)/i)).toBeInTheDocument();
+      // Exclude the IP detection via checkbox in the review list (skipping the NER opt-in toggle).
+      const reviewCheckboxes = screen
+        .getAllByRole('checkbox')
+        .filter((el) => !el.closest('section[aria-label*="NER"]'));
+      expect(reviewCheckboxes).toHaveLength(2);
+      fireEvent.click(reviewCheckboxes[1]);
 
-    fireEvent.click(screen.getByRole('button', { name: /Seudonimizar 1 seleccionadas/i }));
+      expect(screen.getByText(/Detecciones encontradas \(1 activas de 2\)/i)).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Texto anonimizado/i)).toHaveTextContent(
-        'Correo [CORREO_1] e IP 192.0.2.42',
+      fireEvent.click(screen.getByRole('button', { name: /Seudonimizar 1 seleccionadas/i }));
+
+      await waitFor(() => {
+        expect(screen.getByLabelText(/Texto anonimizado/i)).toHaveTextContent(
+          'Correo [CORREO_1] e IP 192.0.2.42',
+        );
+      });
+
+      // Ensure only the approved email detection was forwarded to WASM.
+      expect(engine.applyReviewed).toHaveBeenCalledWith(
+        sampleInput,
+        [detections[0]],
+        { mode: 'reversible' },
+        'es',
       );
-    });
 
-    // Ensure only the approved email detection was forwarded to WASM.
-    expect(engine.applyReviewed).toHaveBeenCalledWith(
-      sampleInput,
-      [detections[0]],
-      { mode: 'reversible' },
-      'es',
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /Copiar resultado/i }));
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith('Correo [CORREO_1] e IP 192.0.2.42');
-      expect(screen.getByRole('button', { name: /Resultado copiado/i })).toBeInTheDocument();
-    });
+      fireEvent.click(screen.getByRole('button', { name: /Copiar resultado/i }));
+      await waitFor(() => {
+        expect(writeText).toHaveBeenCalledWith('Correo [CORREO_1] e IP 192.0.2.42');
+        expect(screen.getByRole('button', { name: /Resultado copiado/i })).toBeInTheDocument();
+      });
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      } else {
+        delete (navigator as { clipboard?: unknown }).clipboard;
+      }
+    }
   });
 
   it('switches to irreversible mode with explicit warning and executes without session', async () => {
@@ -366,5 +381,30 @@ describe('PIIWash Web App', () => {
     });
     expect(engine.parseRulePack).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/Regex support_ticket/i)).toBeInTheDocument();
+  });
+
+  it('announces vault passphrase mismatch with role="alert" and supports tab arrow navigation', async () => {
+    const engine = createMockEngine({ hasSession: true, sessionEntryCount: 1 });
+    render(<App engineClient={engine} initialLocale="es" />);
+    await waitFor(() => expect(engine.init).toHaveBeenCalled());
+
+    const anonTab = screen.getByRole('tab', { name: /Anonimizar/i });
+    anonTab.focus();
+    fireEvent.keyDown(anonTab, { key: 'ArrowRight' });
+
+    const rehydrateTab = screen.getByRole('tab', { name: /Rehidratar/i });
+    expect(rehydrateTab).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.change(screen.getByPlaceholderText(/^Contraseña$/i), {
+      target: { value: 'pass-a' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Confirmar/i), {
+      target: { value: 'pass-b' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Cifrar y descargar/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
   });
 });

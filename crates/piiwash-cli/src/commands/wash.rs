@@ -3,6 +3,7 @@
 use std::process::ExitCode;
 
 use piiwash_core::{Engine, encrypt_session};
+use zeroize::Zeroizing;
 
 use crate::cli::WashArgs;
 use crate::error::CliResult;
@@ -15,7 +16,7 @@ pub fn run(args: &WashArgs, quiet: bool) -> CliResult<ExitCode> {
     let format = args.format.resolve(args.input.as_deref());
     let mode = args.transform_mode();
 
-    let input = read_input(args.input.as_deref())?;
+    let input = Zeroizing::new(read_input(args.input.as_deref())?);
     let engine = Engine::new(&detector_config)?;
     let output = engine.process_format(&input, format, &format_options, mode)?;
 
